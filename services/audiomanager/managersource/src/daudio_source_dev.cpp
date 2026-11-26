@@ -1242,6 +1242,17 @@ int32_t DAudioSourceDev::CreateMicEngine(std::shared_ptr<DAudioIoDev> mic)
     return DH_SUCCESS;
 }
 
+int32_t DAudioSourceDev::HandleMicEngineFailure(std::shared_ptr<DAudioIoDev> mic, int32_t dhId, int32_t errorCode)
+{
+    DHLOGE("Create mic engine failed.");
+    int32_t releaseRet = mic->Release();
+    if (releaseRet != DH_SUCCESS) {
+        DHLOGE("Release partially initialized mic failed, ret: %{public}d.", releaseRet);
+    }
+    NotifyHDF(NOTIFY_OPEN_MIC_RESULT, HDF_EVENT_INIT_ENGINE_FAILED, dhId);
+    return errorCode;
+}
+
 int32_t DAudioSourceDev::TaskOpenDMic(const std::string &args)
 {
     DHLOGI("Task open mic, args: %{public}s.", args.c_str());
@@ -1259,9 +1270,7 @@ int32_t DAudioSourceDev::TaskOpenDMic(const std::string &args)
     }
     int32_t ret = CreateMicEngine(mic);
     if (ret != DH_SUCCESS) {
-        DHLOGE("Create mic engine failed.");
-        NotifyHDF(NOTIFY_OPEN_MIC_RESULT, HDF_EVENT_INIT_ENGINE_FAILED, dhId);
-        return ret;
+        return HandleMicEngineFailure(mic, dhId, ret);
     }
     cJSON *jAudioParam = cJSON_CreateObject();
     CHECK_NULL_RETURN(jAudioParam, ERR_DH_AUDIO_NULLPTR);
