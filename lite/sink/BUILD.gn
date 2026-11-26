@@ -1,0 +1,71 @@
+# Copyright (c) 2026 Huawei Device Co., Ltd.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# L1 lite AUDIO sink SDK (SR-5 TASK-5 / SR-6 TASK-5).
+# Artifact: libdistributed_audio_sink_sdk.so
+# Frozen export: extern "C" IDistributedHardwareSink *GetAudioSinkHardwareHandler()
+# SR-5 capture controller + audio_lite adapter; SR-6 adds the bounded frame
+# queue, AVTransport-compatible wire encoder and softbus control/data transport.
+
+import("//build/lite/config/component/lite_component.gni")
+
+_dhfwk_path = "//foundation/distributedhardware/distributed_hardware_fwk"
+
+shared_library("distributed_audio_sink_sdk") {
+  include_dirs = [
+    "include",
+    "src/protocol",
+    "src/queue",
+    "src/transport",
+    "${_dhfwk_path}/lite/common/utils/include",
+    "${_dhfwk_path}/lite/common/utils/include",
+    "${_dhfwk_path}/lite/utils/include",
+    "${_dhfwk_path}/lite/common/log/include",
+    "//base/hiviewdfx/hilog_lite/interfaces/native/innerkits",
+    "//third_party/cJSON",
+  ]
+
+  sources = [
+    "src/audio_sink_controller.cpp",
+    "src/capture_adapter.cpp",
+    "src/daudio_sink_lite_entry.cpp",
+  ]
+
+  deps = [
+    "//base/hiviewdfx/hilog_lite/frameworks/featured:hilog_shared",
+    "//foundation/multimedia/audio_lite/frameworks:audio_capturer_lite",
+    "src/protocol:wire_encoder",
+    "src/queue:bounded_frame_queue",
+    "src/transport:softbus_transport",
+    "${_dhfwk_path}/lite/utils:distributedhardwareutils",
+  ]
+
+  defines = [
+    "HI_LOG_ENABLE",
+    "DH_LOG_TAG=\"AudioSinkLite\"",
+    "LOG_DOMAIN=0xD004130",
+  ]
+
+  # fwk device_type.h uses C++17 inline variables; the lite default pins
+  # -std=c++11, so drop language_cpp and pin C++17 explicitly (camera-lite
+  # handler follows the same wiring pattern).
+  configs -= [ "//build/lite/config:language_cpp" ]
+  cflags_cc = [
+    "-fPIC",
+    "-std=c++17",
+  ]
+  ldflags = [
+    "-fPIC",
+    "-lpthread",
+  ]
+}
