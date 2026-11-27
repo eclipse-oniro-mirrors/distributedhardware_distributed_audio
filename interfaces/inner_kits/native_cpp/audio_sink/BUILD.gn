@@ -15,57 +15,62 @@ import("//build/ohos.gni")
 import("//build/ohos_var.gni")
 import("../../../../distributedaudio.gni")
 
-ohos_shared_library("distributed_audio_sink_sdk") {
-  branch_protector_ret = "pac_ret"
-  sanitize = {
-    boundary_sanitize = true
-    cfi = true
-    cfi_cross_dso = true
-    debug = false
-    integer_overflow = true
-    ubsan = true
+if (defined(ohos_lite)) {
+  group("distributed_audio_sink_sdk") {
   }
-  stack_protector_ret = true
+} else {
+  ohos_shared_library("distributed_audio_sink_sdk") {
+    branch_protector_ret = "pac_ret"
+    sanitize = {
+      boundary_sanitize = true
+      cfi = true
+      cfi_cross_dso = true
+      debug = false
+      integer_overflow = true
+      ubsan = true
+    }
+    stack_protector_ret = true
 
-  include_dirs = [
-    "include",
-    "${common_path}/include",
-    "${common_path}/dfx_utils/include",
-  ]
+    include_dirs = [
+      "include",
+      "${common_path}/include",
+      "${common_path}/dfx_utils/include",
+    ]
 
-  sources = [
-    "src/daudio_sink_handler.cpp",
-    "src/daudio_sink_ipc_callback.cpp",
-    "src/daudio_sink_ipc_callback_stub.cpp",
-    "src/daudio_sink_load_callback.cpp",
-    "src/daudio_sink_proxy.cpp",
-  ]
+    sources = [
+      "src/daudio_sink_handler.cpp",
+      "src/daudio_sink_ipc_callback.cpp",
+      "src/daudio_sink_ipc_callback_stub.cpp",
+      "src/daudio_sink_load_callback.cpp",
+      "src/daudio_sink_proxy.cpp",
+    ]
 
-  ldflags = [
-    "-fpie",
-    "-Wl,-z,relro",
-    "-Wl,-z,now",
-  ]
+    ldflags = [
+      "-fpie",
+      "-Wl,-z,relro",
+      "-Wl,-z,now",
+    ]
 
-  deps = [ "${services_path}/common:distributed_audio_utils" ]
+    deps = [ "${services_path}/common:distributed_audio_utils" ]
 
-  external_deps = [
-    "cJSON:cjson",
-    "c_utils:utils",
-    "distributed_hardware_fwk:distributedhardwareutils",
-    "hilog:libhilog",
-    "hisysevent:libhisysevent",
-    "hitrace:hitrace_meter",
-    "ipc:ipc_core",
-    "samgr:samgr_proxy",
-  ]
+    external_deps = [
+      "cJSON:cjson",
+      "c_utils:utils",
+      "distributed_hardware_fwk:distributedhardwareutils",
+      "hilog:libhilog",
+      "hisysevent:libhisysevent",
+      "hitrace:hitrace_meter",
+      "ipc:ipc_core",
+      "samgr:samgr_proxy",
+    ]
 
-  defines = [
-    "HI_LOG_ENABLE",
-    "LOG_DOMAIN=0xD004130",
-  ]
+    defines = [
+      "HI_LOG_ENABLE",
+      "LOG_DOMAIN=0xD004130",
+    ]
 
-  subsystem_name = "distributedhardware"
+    subsystem_name = "distributedhardware"
 
-  part_name = "distributed_audio"
+    part_name = "distributed_audio"
+  }
 }

@@ -20,7 +20,8 @@
             "distributed_audio_same_account"
         ],
         "adapted_system_type": [
-            "standard"
+            "standard",
+            "small"
         ],
         "rom": "2000KB",
         "ram": "6MB",
@@ -58,23 +59,16 @@
             ]
         },
         "build": {
+            "conditions": {
+                "//foundation/distributedhardware/distributed_audio/interfaces/inner_kits/native_cpp/test/unittest:unittest": {
+                    "os_level": "standard"
+                },
+                "//foundation/distributedhardware/distributed_audio/interfaces/inner_kits/native_cpp/test/fuzztest:fuzztest": {
+                    "os_level": "standard"
+                }
+            },
             "sub_component": [
-                "//foundation/distributedhardware/distributed_audio/sa_profile:daudio_sa_profile",
-                "//foundation/distributedhardware/distributed_audio/sa_profile:daudio.cfg",
-
-                "//foundation/distributedhardware/distributed_audio/audiohandler:distributed_audio_handler",
-
-                "//foundation/distributedhardware/distributed_audio/interfaces/inner_kits/native_cpp/audio_sink:distributed_audio_sink_sdk",
-                "//foundation/distributedhardware/distributed_audio/interfaces/inner_kits/native_cpp/audio_source:distributed_audio_source_sdk",
-
-                "//foundation/distributedhardware/distributed_audio/services/common:distributed_audio_utils",
-
-                "//foundation/distributedhardware/distributed_audio/services/audiomanager/servicesource:distributed_audio_source",
-                "//foundation/distributedhardware/distributed_audio/services/audiomanager/servicesink:distributed_audio_sink",
-
-                "//foundation/distributedhardware/distributed_audio/services/audiotransport/receiverengine:distributed_audio_decode_transport",
-                "//foundation/distributedhardware/distributed_audio/services/audiotransport/senderengine:distributed_audio_encode_transport",
-                "//foundation/distributedhardware/distributed_audio/services/test_example:audio_distributed_test"
+                "//foundation/distributedhardware/distributed_audio:daudio"
             ],
             "inner_kits": [{
                     "type": "so",

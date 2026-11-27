@@ -1,0 +1,43 @@
+# Copyright (c) 2026 Huawei Device Co., Ltd.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Component root entry: routes to the lite subtree on small systems or the
+# standard target set otherwise. bundle.json build.sub_component points at
+# this single root target "daudio" (same wiring pattern as dcamera).
+
+if (defined(ohos_lite)) {
+  import("//build/lite/config/component/lite_component.gni")
+
+  lite_component("daudio") {
+    features = [
+      "//foundation/distributedhardware/distributed_audio/lite/audiohandler:distributed_audio_handler",
+      "//foundation/distributedhardware/distributed_audio/lite/sink:distributed_audio_sink_sdk",
+    ]
+  }
+} else {
+  group("daudio") {
+    deps = [
+      "//foundation/distributedhardware/distributed_audio/audiohandler:distributed_audio_handler",
+      "//foundation/distributedhardware/distributed_audio/interfaces/inner_kits/native_cpp/audio_sink:distributed_audio_sink_sdk",
+      "//foundation/distributedhardware/distributed_audio/interfaces/inner_kits/native_cpp/audio_source:distributed_audio_source_sdk",
+      "//foundation/distributedhardware/distributed_audio/sa_profile:daudio.cfg",
+      "//foundation/distributedhardware/distributed_audio/sa_profile:daudio_sa_profile",
+      "//foundation/distributedhardware/distributed_audio/services/audiomanager/servicesink:distributed_audio_sink",
+      "//foundation/distributedhardware/distributed_audio/services/audiomanager/servicesource:distributed_audio_source",
+      "//foundation/distributedhardware/distributed_audio/services/audiotransport/receiverengine:distributed_audio_decode_transport",
+      "//foundation/distributedhardware/distributed_audio/services/audiotransport/senderengine:distributed_audio_encode_transport",
+      "//foundation/distributedhardware/distributed_audio/services/common:distributed_audio_utils",
+      "//foundation/distributedhardware/distributed_audio/services/test_example:audio_distributed_test",
+    ]
+  }
+}
