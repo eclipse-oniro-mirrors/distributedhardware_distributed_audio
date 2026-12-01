@@ -1347,6 +1347,5 @@ HWTEST_F(DAudioSinkDevTest, TaskOpenDMic_config_enabled, TestSize.Level1)
     EXPECT_NE(DH_SUCCESS, sinkDev_->TaskOpenDMic(args));
     loader.micSinkEnabled_ = saved;
 }
-
 } // DistributedHardware
 } // OHOS
