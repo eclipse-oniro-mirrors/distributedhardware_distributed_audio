@@ -115,10 +115,101 @@ ohos_unittest("DaudioSinkStubTest") {
   ]
 }
 
+## UnitTest daudio_sink_ipc_callback_proxy_test
+ohos_unittest("DaudioSinkIpcCallbackProxyTest") {
+  module_out_path = module_out_path
+
+  sources = [ "${services_path}/audiomanager/test/unittest/servicesink/src/daudio_sink_ipc_callback_proxy_test.cpp" ]
+
+  configs = [ ":module_private_config" ]
+
+  deps = [
+    "${innerkits_path}/native_cpp/audio_sink:distributed_audio_sink_sdk",
+    "${services_path}/audiomanager/servicesink:distributed_audio_sink",
+  ]
+
+  external_deps = [
+    "cJSON:cjson",
+    "c_utils:utils",
+    "distributed_hardware_fwk:distributedhardwareutils",
+    "googletest:gmock",
+    "hilog:libhilog",
+    "ipc:ipc_core",
+    "safwk:system_ability_fwk",
+    "samgr:samgr_proxy",
+  ]
+}
+
+## UnitTest daudio_sink_hidumper_test
+ohos_unittest("DaudioSinkHidumperTest") {
+  module_out_path = module_out_path
+
+  cflags = [
+    "-g",
+    "-O0",
+    "-Wno-unused-variable",
+    "-fno-omit-frame-pointer",
+    "-Dprivate=public",
+  ]
+
+  sources = [ "${services_path}/audiomanager/test/unittest/servicesink/src/daudio_sink_hidumper_test.cpp" ]
+
+  configs = [ ":module_private_config" ]
+
+  deps = [ "${services_path}/audiomanager/servicesink:distributed_audio_sink" ]
+
+  external_deps = [
+    "cJSON:cjson",
+    "c_utils:utils",
+    "distributed_hardware_fwk:distributedhardwareutils",
+    "googletest:gmock",
+    "hilog:libhilog",
+    "ipc:ipc_core",
+    "safwk:system_ability_fwk",
+    "samgr:samgr_proxy",
+  ]
+}
+
+## UnitTest daudio_sink_stub_ext_test
+ohos_unittest("DaudioSinkStubExtTest") {
+  module_out_path = module_out_path
+
+  cflags = [
+    "-g",
+    "-O0",
+    "-Wno-unused-variable",
+    "-fno-omit-frame-pointer",
+    "-Dprivate=public",
+    "-Dprotected=public",
+  ]
+
+  sources = [ "${services_path}/audiomanager/test/unittest/servicesink/src/daudio_sink_stub_ext_test.cpp" ]
+
+  configs = [ ":module_private_config" ]
+
+  deps = [ "${services_path}/audiomanager/servicesink:distributed_audio_sink" ]
+
+  external_deps = [
+    "access_token:libaccesstoken_sdk",
+    "access_token:libtokenid_sdk",
+    "cJSON:cjson",
+    "c_utils:utils",
+    "distributed_hardware_fwk:distributedhardwareutils",
+    "googletest:gmock",
+    "hilog:libhilog",
+    "ipc:ipc_core",
+    "safwk:system_ability_fwk",
+    "samgr:samgr_proxy",
+  ]
+}
+
 group("service_sink_test") {
   testonly = true
   deps = [
+    ":DaudioSinkHidumperTest",
+    ":DaudioSinkIpcCallbackProxyTest",
     ":DaudioSinkServiceTest",
+    ":DaudioSinkStubExtTest",
     ":DaudioSinkStubTest",
   ]
 }
