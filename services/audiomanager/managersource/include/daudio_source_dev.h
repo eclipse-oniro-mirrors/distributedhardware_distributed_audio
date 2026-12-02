@@ -136,6 +136,7 @@ private:
     int32_t ConvertString2Int(std::string val);
     int32_t CreateSpkEngine(std::shared_ptr<DAudioIoDev> speaker);
     int32_t CreateMicEngine(std::shared_ptr<DAudioIoDev> mic);
+    int32_t HandleMicEngineFailure(std::shared_ptr<DAudioIoDev> mic, int32_t dhId, int32_t errorCode);
     void SetRegDataType(const std::string &capability);
     void NotifyEventInner(const AudioEvent &event);
     void HandleSpeakerEvent(const AudioEvent &event);
