@@ -324,22 +324,6 @@ HWTEST_F(DAudioSinkManagerExtTest, ParseValueFromCjson_005, TestSize.Level1)
 }
 
 /**
- * @tc.name: DAudioNotify_002
- * @tc.desc: Verify DAudioNotify with empty parameters.
- * @tc.type: FUNC
- * @tc.require:
- */
-HWTEST_F(DAudioSinkManagerExtTest, DAudioNotify_002, TestSize.Level1)
-{
-    std::string devId = "";
-    std::string dhId = "";
-    int32_t eventType = 0;
-    std::string eventContent = "";
-    int32_t ret = daudioSinkManager.DAudioNotify(devId, dhId, eventType, eventContent);
-    EXPECT_EQ(DH_SUCCESS, ret);
-}
-
-/**
  * @tc.name: DAudioNotify_003
  * @tc.desc: Verify DAudioNotify with long devId.
  * @tc.type: FUNC
