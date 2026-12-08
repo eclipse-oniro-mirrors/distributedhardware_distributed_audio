@@ -15,71 +15,76 @@ import("//build/ohos.gni")
 import("//build/ohos_var.gni")
 import("../../../distributedaudio.gni")
 
-config("decode_transport_pub_config") {
-  include_dirs = [
-    "include",
-    "../interface",
-    "../../audioprocessor/interface",
-  ]
-}
-
-ohos_shared_library("distributed_audio_decode_transport") {
-  branch_protector_ret = "pac_ret"
-  sanitize = {
-    boundary_sanitize = true
-    cfi = true
-    cfi_cross_dso = true
-    debug = false
-    integer_overflow = true
-    ubsan = true
+if (defined(ohos_lite)) {
+  group("distributed_audio_decode_transport") {
   }
-  stack_protector_ret = true
+} else {
+  config("decode_transport_pub_config") {
+    include_dirs = [
+      "include",
+      "../interface",
+      "../../audioprocessor/interface",
+    ]
+  }
 
-  include_dirs = [
-    "include",
-    "${audio_processor_path}/directprocessor/include",
-    "${audio_processor_path}/interface",
-    "${audio_transport_path}/interface",
-    "${audio_transport_path}/receiverengine/include",
-    "${common_path}/include",
-    "${common_path}/dfx_utils/include",
-    "${services_path}/common/audiodata/include",
-    "${services_path}/common/audioparam",
-  ]
+  ohos_shared_library("distributed_audio_decode_transport") {
+    branch_protector_ret = "pac_ret"
+    sanitize = {
+      boundary_sanitize = true
+      cfi = true
+      cfi_cross_dso = true
+      debug = false
+      integer_overflow = true
+      ubsan = true
+    }
+    stack_protector_ret = true
 
-  public_configs = [ ":decode_transport_pub_config" ]
+    include_dirs = [
+      "include",
+      "${audio_processor_path}/directprocessor/include",
+      "${audio_processor_path}/interface",
+      "${audio_transport_path}/interface",
+      "${audio_transport_path}/receiverengine/include",
+      "${common_path}/include",
+      "${common_path}/dfx_utils/include",
+      "${services_path}/common/audiodata/include",
+      "${services_path}/common/audioparam",
+    ]
 
-  sources = [
-    "${audio_processor_path}/directprocessor/src/audio_direct_processor.cpp",
-    "${audio_transport_path}/receiverengine/src/av_receiver_engine_adapter.cpp",
-    "${audio_transport_path}/receiverengine/src/av_receiver_engine_transport.cpp",
-  ]
+    public_configs = [ ":decode_transport_pub_config" ]
 
-  ldflags = [
-    "-fpie",
-    "-Wl,-z,relro",
-    "-Wl,-z,now",
-  ]
+    sources = [
+      "${audio_processor_path}/directprocessor/src/audio_direct_processor.cpp",
+      "${audio_transport_path}/receiverengine/src/av_receiver_engine_adapter.cpp",
+      "${audio_transport_path}/receiverengine/src/av_receiver_engine_transport.cpp",
+    ]
 
-  deps = [ "${services_path}/common:distributed_audio_utils" ]
+    ldflags = [
+      "-fpie",
+      "-Wl,-z,relro",
+      "-Wl,-z,now",
+    ]
 
-  external_deps = [
-    "cJSON:cjson",
-    "c_utils:utils",
-    "distributed_hardware_fwk:distributed_av_receiver",
-    "dsoftbus:softbus_client",
-    "hilog:libhilog",
-    "hisysevent:libhisysevent",
-    "hitrace:hitrace_meter",
-    "player_framework:media_client",
-  ]
+    deps = [ "${services_path}/common:distributed_audio_utils" ]
 
-  defines = [
-    "HI_LOG_ENABLE",
-    "LOG_DOMAIN=0xD004130",
-  ]
+    external_deps = [
+      "cJSON:cjson",
+      "c_utils:utils",
+      "distributed_hardware_fwk:distributed_av_receiver",
+      "dsoftbus:softbus_client",
+      "hilog:libhilog",
+      "hisysevent:libhisysevent",
+      "hitrace:hitrace_meter",
+      "player_framework:media_client",
+    ]
 
-  subsystem_name = "distributedhardware"
+    defines = [
+      "HI_LOG_ENABLE",
+      "LOG_DOMAIN=0xD004130",
+    ]
 
-  part_name = "distributed_audio"
+    subsystem_name = "distributedhardware"
+
+    part_name = "distributed_audio"
+  }
 }

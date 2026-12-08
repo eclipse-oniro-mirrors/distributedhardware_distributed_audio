@@ -15,71 +15,76 @@ import("//build/ohos.gni")
 import("//build/ohos_var.gni")
 import("../../distributedaudio.gni")
 
-config("daudio_common_pub_config") {
-  include_dirs = [
-    "audiodata/include",
-    "audioeventcallback",
-    "audioparam",
-    "${common_path}/dfxutils/include",
-    "${common_path}/include",
-  ]
-}
-
-config("daudio_common_private_config") {
-  include_dirs = [
-    "${common_path}/include",
-    "${common_path}/dfx_utils/include",
-  ]
-}
-
-ohos_shared_library("distributed_audio_utils") {
-  branch_protector_ret = "pac_ret"
-  sanitize = {
-    boundary_sanitize = true
-    cfi = true
-    cfi_cross_dso = true
-    debug = false
-    integer_overflow = true
-    ubsan = true
+if (defined(ohos_lite)) {
+  group("distributed_audio_utils") {
   }
-  stack_protector_ret = true
-  configs = [ ":daudio_common_private_config" ]
+} else {
+  config("daudio_common_pub_config") {
+    include_dirs = [
+      "audiodata/include",
+      "audioeventcallback",
+      "audioparam",
+      "${common_path}/dfxutils/include",
+      "${common_path}/include",
+    ]
+  }
 
-  public_configs = [ ":daudio_common_pub_config" ]
+  config("daudio_common_private_config") {
+    include_dirs = [
+      "${common_path}/include",
+      "${common_path}/dfx_utils/include",
+    ]
+  }
 
-  sources = [
-    "${common_path}/dfx_utils/src/daudio_hisysevent.cpp",
-    "${common_path}/dfx_utils/src/daudio_hitrace.cpp",
-    "${common_path}/dfx_utils/src/daudio_radar.cpp",
-    "${common_path}/src/daudio_latency_test.cpp",
-    "${common_path}/src/daudio_ringbuffer.cpp",
-    "${common_path}/src/daudio_util.cpp",
-    "audiodata/src/audio_data.cpp",
-  ]
+  ohos_shared_library("distributed_audio_utils") {
+    branch_protector_ret = "pac_ret"
+    sanitize = {
+      boundary_sanitize = true
+      cfi = true
+      cfi_cross_dso = true
+      debug = false
+      integer_overflow = true
+      ubsan = true
+    }
+    stack_protector_ret = true
+    configs = [ ":daudio_common_private_config" ]
 
-  ldflags = [
-    "-fpie",
-    "-Wl,-z,relro",
-    "-Wl,-z,now",
-  ]
+    public_configs = [ ":daudio_common_pub_config" ]
 
-  external_deps = [
-    "cJSON:cjson",
-    "c_utils:utils",
-    "distributed_hardware_fwk:distributedhardwareutils",
-    "dsoftbus:softbus_client",
-    "hilog:libhilog",
-    "hisysevent:libhisysevent",
-    "hitrace:hitrace_meter",
-    "init:libbegetutil",
-  ]
+    sources = [
+      "${common_path}/dfx_utils/src/daudio_hisysevent.cpp",
+      "${common_path}/dfx_utils/src/daudio_hitrace.cpp",
+      "${common_path}/dfx_utils/src/daudio_radar.cpp",
+      "${common_path}/src/daudio_latency_test.cpp",
+      "${common_path}/src/daudio_ringbuffer.cpp",
+      "${common_path}/src/daudio_util.cpp",
+      "audiodata/src/audio_data.cpp",
+    ]
 
-  defines = [
-    "HI_LOG_ENABLE",
-    "LOG_DOMAIN=0xD004130",
-  ]
+    ldflags = [
+      "-fpie",
+      "-Wl,-z,relro",
+      "-Wl,-z,now",
+    ]
 
-  subsystem_name = "distributedhardware"
+    external_deps = [
+      "cJSON:cjson",
+      "c_utils:utils",
+      "distributed_hardware_fwk:distributedhardwareutils",
+      "dsoftbus:softbus_client",
+      "hilog:libhilog",
+      "hisysevent:libhisysevent",
+      "hitrace:hitrace_meter",
+      "init:libbegetutil",
+    ]
 
-  part_name = "distributed_audio"
+    defines = [
+      "HI_LOG_ENABLE",
+      "LOG_DOMAIN=0xD004130",
+    ]
+
+    subsystem_name = "distributedhardware"
+
+    part_name = "distributed_audio"
+  }
 }
