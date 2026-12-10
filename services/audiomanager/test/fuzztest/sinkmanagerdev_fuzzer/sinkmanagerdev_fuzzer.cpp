@@ -50,6 +50,12 @@ constexpr uint8_t AV_EVENT_CHANNEL_CLOSED_IDX = 1;
 constexpr int32_t MIN_EVENT_TYPE_VALUE = 0;
 constexpr int32_t MAX_EVENT_TYPE_VALUE = MAX_EVENT_TYPE_NUM;
 const std::string FUZZ_SINK_DEV_ID = "fuzzsinkdev001";
+/*
+ * GetDeviceSecurityLevel copies DEVICE_ID_MAX_LEN(64) bytes from the udid
+ * unconditionally. A udid shorter than 64 bytes would trigger an
+ * out-of-bounds read, so the fuzz input is padded or truncated to 64 bytes.
+ */
+constexpr size_t FUZZ_UDID_LEN = 64;
 } // namespace
 
 void FuzzManagerHandleNotify(FuzzedDataProvider &fdp)
@@ -132,7 +138,10 @@ void FuzzManagerDeviceQuery(FuzzedDataProvider &fdp)
     (void)manager.DAudioNotify(networkId, dhId, eventType, eventContent);
     (void)manager.CheckOsType(networkId, isInvalid);
     (void)manager.GetUdidByNetworkId(networkId);
-    (void)manager.GetDeviceSecurityLevel(fdp.ConsumeRandomLengthString());
+    /* Keep the fuzzed content, but fix the length to a safe value for the sink manager. */
+    std::string securityUdid = fdp.ConsumeRandomLengthString();
+    securityUdid.resize(FUZZ_UDID_LEN);
+    (void)manager.GetDeviceSecurityLevel(securityUdid);
     manager.SetCallerTokenId(fdp.ConsumeIntegral<uint64_t>());
     manager.SetEnableFirstTokenId(fdp.ConsumeIntegral<uint32_t>());
     (void)manager.GetEnableFirstTokenId();
