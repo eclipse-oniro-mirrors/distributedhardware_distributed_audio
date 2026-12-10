@@ -405,7 +405,7 @@ void DMicClient::CaptureThreadRunning()
         DHLOGE("Capture data thread setname failed.");
     }
     while (isCaptureReady_.load()) {
-        if(isAuthRequired_.load() && !isCapturerStarted_.load()) {
+        if (isAuthRequired_.load() && !isCapturerStarted_.load()) {
             std::string networkId = DAudioAccessConfigManager::GetInstance().GetCurrentNetworkId();
             if (networkId.empty() || !DAudioAccessConfigManager::GetInstance().HasAuthorizationDecision(networkId)) {
                 SendSilenceFrame();
