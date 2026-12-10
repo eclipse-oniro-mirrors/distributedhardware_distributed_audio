@@ -286,5 +286,47 @@ HWTEST_F(DMicClientTest, SetEnhanceParameter_003, TestSize.Level0)
     EXPECT_NE(ERR_DH_AUDIO_CLIENT_PARAM_ERROR, ret);
     EXPECT_TRUE(ret == DH_SUCCESS || ret == ERR_DH_AUDIO_FAILED);
 }
+
+HWTEST_F(DMicClientTest, SendSilenceFrame_001, TestSize.Level1)
+{
+    ASSERT_TRUE(micClient_ != nullptr);
+    micClient_->micTrans_ = std::make_shared<MockIAudioDataTransport>();
+    micClient_->audioParam_.comParam.frameSize = 1024;
+    micClient_->micDataPts_.store(0);
+    int64_t ptsBefore = micClient_->micDataPts_.load();
+    micClient_->SendSilenceFrame();
+    int64_t ptsAfter = micClient_->micDataPts_.load();
+    EXPECT_EQ(ptsAfter - ptsBefore, micClient_->AUDIO_FRAME_INTERVAL_US);
+}
+
+HWTEST_F(DMicClientTest, SendSilenceFrame_002, TestSize.Level1)
+{
+    ASSERT_TRUE(micClient_ != nullptr);
+    micClient_->micTrans_ = nullptr;
+    micClient_->audioParam_.comParam.frameSize = 1024;
+    micClient_->micDataPts_.store(100);
+    int64_t ptsBefore = micClient_->micDataPts_.load();
+    EXPECT_NO_FATAL_FAILURE(micClient_->SendSilenceFrame());
+    int64_t ptsAfter = micClient_->micDataPts_.load();
+    EXPECT_EQ(ptsAfter - ptsBefore, micClient_->AUDIO_FRAME_INTERVAL_US);
+}
+
+HWTEST_F(DMicClientTest, HandleAuthDenied_001, TestSize.Level1)
+{
+    ASSERT_TRUE(micClient_ != nullptr);
+    EXPECT_NO_FATAL_FAILURE(micClient_->HandleAuthDenied());
+}
+
+HWTEST_F(DMicClientTest, StopCapture_003, TestSize.Level1)
+{
+    ASSERT_TRUE(micClient_ != nullptr);
+    micClient_->micTrans_ = std::make_shared<MockIAudioDataTransport>();
+    micClient_->clientStatus_ = AudioStatus::STATUS_START;
+    micClient_->isCapturerStarted_.store(true);
+    micClient_->isAuthRequired_.store(true);
+    EXPECT_EQ(ERR_DH_AUDIO_FAILED, micClient_->StopCapture());
+    EXPECT_FALSE(micClient_->isCapturerStarted_.load());
+    EXPECT_EQ(micClient_->clientStatus_, AudioStatus::STATUS_STOP);
+}
 } // DistributedHardware
 } // OHOS

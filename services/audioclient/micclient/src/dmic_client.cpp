@@ -23,6 +23,8 @@
 #include "daudio_hisysevent.h"
 #include "daudio_sink_hidumper.h"
 #include "daudio_sink_manager.h"
+#include "av_sync_utils.h"
+#include "softbus_channel_adapter.h"
 
 #undef DH_LOG_TAG
 #define DH_LOG_TAG "DMicClient"
@@ -251,6 +253,7 @@ int32_t DMicClient::Release()
         }
     }
     clientStatus_ = AudioStatus::STATUS_IDLE;
+    DAudioAccessConfigManager::GetInstance().SetSkipEncoderAuth(false);
     if (isReleaseError) {
         return ERR_DH_AUDIO_FAILED;
     }
@@ -271,22 +274,60 @@ int32_t DMicClient::StartCapture()
             "daudio init failed or mic status wrong.");
         return ERR_DH_AUDIO_SA_STATUS_ERR;
     }
+    bool needAuth = (DAudioAccessConfigManager::GetInstance().GetAccessListener() != nullptr) &&
+        !DAudioAccessConfigManager::GetInstance().GetAccessPkgName().empty();
+    isAuthRequired_.store(needAuth);
+    isCapturerStarted_.store(false);
+    DAudioAccessConfigManager::GetInstance().ClearAuthorizationResult(devId_);
+    if (needAuth) {
+        DAudioAccessConfigManager::GetInstance().SetSkipEncoderAuth(true);
+        DHLOGI("App authorization timeout: %{public}d seconds.",
+            DAudioAccessConfigManager::GetInstance().GetAccessTimeOut());
+    }
     int32_t ret = micTrans_->Start();
     if (ret != DH_SUCCESS) {
         DHLOGE("Mic trans start failed.");
         micTrans_->Release();
         DAudioHisysevent::GetInstance().SysEventWriteFault(DAUDIO_OPT_FAIL, ret, "daudio mic trans start failed.");
+        if (needAuth) {
+            DAudioAccessConfigManager::GetInstance().SetSkipEncoderAuth(false);
+        }
         return ret;
     }
-    if (!audioCapturer_->Start()) {
-        DHLOGE("Audio capturer start failed.");
-        audioCapturer_->Release();
-        DAudioHisysevent::GetInstance().SysEventWriteFault(DAUDIO_OPT_FAIL,
-            ERR_DH_AUDIO_CLIENT_CAPTURER_START_FAILED, "daudio capturer start failed.");
-        return ERR_DH_AUDIO_CLIENT_CAPTURER_START_FAILED;
+    if (!needAuth) {
+        if (!audioCapturer_->Start()) {
+            DHLOGE("Audio capturer start failed.");
+            audioCapturer_->Release();
+            DAudioHisysevent::GetInstance().SysEventWriteFault(DAUDIO_OPT_FAIL,
+                ERR_DH_AUDIO_CLIENT_CAPTURER_START_FAILED, "daudio capturer start failed.");
+            return ERR_DH_AUDIO_CLIENT_CAPTURER_START_FAILED;
+        }
+        isCapturerStarted_.store(true);
+        clientStatus_ = AudioStatus::STATUS_START;
+        return DH_SUCCESS;
     }
     clientStatus_ = AudioStatus::STATUS_START;
     return DH_SUCCESS;
+}
+
+void DMicClient::SendSilenceFrame()
+{
+    auto audioData = std::make_shared<AudioData>(audioParam_.comParam.frameSize);
+    if (audioData != nullptr) {
+        memset_s(audioData->Data(), audioData->Size(), 0, audioData->Size());
+        micDataPts_.fetch_add(AUDIO_FRAME_INTERVAL_US);
+        audioData->SetPts(micDataPts_.load());
+        if (micTrans_ != nullptr && micTrans_->FeedAudioData(audioData) != DH_SUCCESS) {
+            DHLOGE("Failed to send silence frame");
+        }
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(AUDIO_FRAME_INTERVAL_MS));
+}
+
+void DMicClient::HandleAuthDenied()
+{
+    DHLOGI("Authorization denied by user, stop mic fake open.");
+    OnStateChange(AudioEventType::DATA_CLOSED);
 }
 
 void DMicClient::CalcMicDataPts()
@@ -364,6 +405,24 @@ void DMicClient::CaptureThreadRunning()
         DHLOGE("Capture data thread setname failed.");
     }
     while (isCaptureReady_.load()) {
+        if(isAuthRequired_.load() && !isCapturerStarted_.load()) {
+            std::string networkId = DAudioAccessConfigManager::GetInstance().GetCurrentNetworkId();
+            if (networkId.empty() || !DAudioAccessConfigManager::GetInstance().HasAuthorizationDecision(networkId)) {
+                SendSilenceFrame();
+                continue;
+            }
+            if (!DAudioAccessConfigManager::GetInstance().IsAuthorizationGranted(networkId)) {
+                HandleAuthDenied();
+                break;
+            }
+            if (!audioCapturer_->Start()) {
+                DHLOGE("Audio capturer start failed after authorization granted");
+                HandleAuthDenied();
+                break;
+            }
+            isCapturerStarted_.store(true);
+            DHLOGI("Authorization granted, switch to real capture data.");
+        }
         AudioFwkCaptureData();
     }
 }
@@ -438,6 +497,9 @@ int32_t DMicClient::StopCapture()
         DHLOGE("Audio capturer stop failed.");
         status = false;
     }
+    isCapturerStarted_.store(false);
+    SoftbusChannelAdapter::GetInstance().CancelPendingAuthorization(devId_);
+    DAudioAccessConfigManager::GetInstance().SetSkipEncoderAuth(false);
     clientStatus_ = AudioStatus::STATUS_STOP;
     if (!status) {
         return ERR_DH_AUDIO_FAILED;
