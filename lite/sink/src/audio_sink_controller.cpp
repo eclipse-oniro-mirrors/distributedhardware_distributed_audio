@@ -627,13 +627,16 @@ int32_t AudioSinkController::DoStop(int32_t reason)
         state_ = AudioSinkState::CLOSING;
     }
     running_ = false;
+    // Keep capture producing until the in-flight blocking read has returned.
+    // The loop observes running_ before issuing another read.
+    if (captureThread_.joinable()) {
+        captureThread_.join();
+    }
+    LogText("[AudioSinkController] DoStop: capture reader joined");
     LogText(std::string("[AudioSinkController] DoStop: stopping capture, reason=") +
         std::to_string(reason));
     const int32_t stopResult = (capture_ != nullptr) ? capture_->Stop() : DAUDIO_ERR_NOT_OPEN;
     LogText(std::string("[AudioSinkController] DoStop: capture_Stop ret=") + std::to_string(stopResult));
-    if (captureThread_.joinable()) {
-        captureThread_.join();
-    }
     if (senderThread_.joinable()) {
         sending_.store(false);
         if (queue_ != nullptr) {
@@ -683,8 +686,8 @@ void AudioSinkController::CaptureLoop()
     while (running_.load()) {
         size_t read = 0;
         const int32_t ret = capture_->ReadFrame(readBuffer.data(), readBuffer.size(), read);
-        // Stop may unblock an in-flight read with buffered PCM. Discard that
-        // result before splitting it, so closed capture cannot enqueue frames.
+        // A stop request lets the current read finish, but its result must not
+        // enqueue more frames after running_ has been cleared.
         if (!running_.load()) {
             break;
         }
