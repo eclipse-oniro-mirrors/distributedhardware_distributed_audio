@@ -278,7 +278,6 @@ int32_t DMicClient::StartCapture()
         !DAudioAccessConfigManager::GetInstance().GetAccessPkgName().empty();
     isAuthRequired_.store(needAuth);
     isCapturerStarted_.store(false);
-    DAudioAccessConfigManager::GetInstance().ClearAuthorizationResult(devId_);
     if (needAuth) {
         DAudioAccessConfigManager::GetInstance().SetSkipEncoderAuth(true);
         DHLOGI("App authorization timeout: %{public}d seconds.",
