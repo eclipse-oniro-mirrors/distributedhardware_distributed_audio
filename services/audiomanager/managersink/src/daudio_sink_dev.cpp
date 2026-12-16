@@ -760,6 +760,7 @@ bool DAudioSinkDev::SinkEventHandler::IsEventAllowedByHardwareAccess(const AppEx
 {
     auto id = event->GetInnerEventId();
     switch (id) {
+        case OPEN_SPEAKER:
         case OPEN_MIC:
         case CTRL_OPENED:
         case CTRL_CLOSED:
