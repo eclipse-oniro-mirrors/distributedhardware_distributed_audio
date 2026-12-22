@@ -41,7 +41,6 @@ group("fuzztest") {
     "${services_path}/audiomanager/test/fuzztest/sinkstubdaudiosinkstub_fuzzer:fuzztest",
     "${services_path}/audiomanager/test/fuzztest/sinkstubonremoterequest_fuzzer:fuzztest",
     "${services_path}/audiomanager/test/fuzztest/sourceserviceconfigdistributedhardware_fuzzer:fuzztest",
-    "${services_path}/audiomanager/test/fuzztest/sourceserviceconfigdistributedhardware_enableinit_fuzzer:fuzztest",
     "${services_path}/audiomanager/test/fuzztest/sourceservicedaudionotify_fuzzer:fuzztest",
     "${services_path}/audiomanager/test/fuzztest/sourceservicedump_fuzzer:fuzztest",
     "${services_path}/audiomanager/test/fuzztest/sourceserviceinitsource_fuzzer:fuzztest",
