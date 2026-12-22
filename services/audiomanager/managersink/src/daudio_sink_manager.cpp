@@ -313,12 +313,16 @@ int32_t DAudioSinkManager::DAudioNotify(const std::string &devId, const std::str
 void DAudioSinkManager::NotifyEvent(const std::string &devId, const int32_t eventType, const std::string &eventContent)
 {
     AudioEvent audioEvent(eventType, eventContent);
-    std::lock_guard<std::mutex> lock(devMapMutex_);
-    DHLOGD("Notify event, devId: %{public}s.", GetAnonyString(devId).c_str());
-    CHECK_AND_RETURN_LOG(audioDevMap_.find(devId) == audioDevMap_.end(),
-        "%{public}s", "Notify event error, dev not exist.");
-    CHECK_NULL_VOID(audioDevMap_[devId]);
-    audioDevMap_[devId]->NotifyEvent(audioEvent);
+    std::shared_ptr<DAudioSinkDev> dev = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(devMapMutex_);
+        DHLOGD("Notify event, devId: %{public}s.", GetAnonyString(devId).c_str());
+        CHECK_AND_RETURN_LOG(audioDevMap_.find(devId) == audioDevMap_.end(),
+            "%{public}s", "Notify event error, dev not exist.");
+        dev = audioDevMap_[devId];
+    }
+    CHECK_NULL_VOID(dev);
+    dev->NotifyEvent(audioEvent);
 }
 
 void DAudioSinkManager::ClearAudioDev(const std::string &devId)
