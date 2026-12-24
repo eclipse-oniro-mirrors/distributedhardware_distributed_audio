@@ -758,12 +758,22 @@ void DAudioSinkDev::SinkEventHandler::ProcessEventInner(const AppExecFwk::InnerE
 
 bool DAudioSinkDev::SinkEventHandler::IsEventAllowedByHardwareAccess(const AppExecFwk::InnerEvent::Pointer &event)
 {
-    if (event->GetInnerEventId() == OPEN_SPEAKER || event->GetInnerEventId() == OPEN_MIC) {
-        return true;
+    auto id = event->GetInnerEventId();
+    switch (id) {
+        case OPEN_SPEAKER:
+        case OPEN_MIC:
+        case CTRL_OPENED:
+        case CTRL_CLOSED:
+        case CLOSE_MIC:
+        case MIC_CLOSED:
+        case MIC_OPENED:
+            return true;
+        default:
+            break;
     }
     auto sinkDevObj = sinkDev_.lock();
     if (sinkDevObj != nullptr && !sinkDevObj->IsHardwareAccessGranted()) {
-        DHLOGE("Event Id=%{public}d hardwareAccess fail", event->GetInnerEventId());
+        DHLOGE("Event Id=%{public}d hardwareAccess fail", id);
         return false;
     }
     return true;

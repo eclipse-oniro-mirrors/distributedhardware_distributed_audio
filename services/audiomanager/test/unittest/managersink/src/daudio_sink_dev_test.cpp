@@ -23,6 +23,7 @@
 #include "iservice_registry.h"
 #include "daudio_sink_ipc_callback_proxy.h"
 #include "daudio_sink_load_callback.h"
+#include "av_sync_utils.h"
 
 #undef DH_LOG_TAG
 #define DH_LOG_TAG "DAudioSinkDevTest"
@@ -1028,6 +1029,70 @@ HWTEST_F(DAudioSinkDevTest, SinkEventHandler_004, TestSize.Level1)
     sinkDev_->handler_->NotifyRenderStateChange(msg);
     sinkDev_->handler_->NotifyPlayStatusChange(msg);
     EXPECT_EQ(DH_SUCCESS, sinkDev_->handler_->GetEventParam(msg, paramResult));
+}
+
+/**
+ * @tc.name: IsEventAllowedByHardwareAccess_001
+ * @tc.desc: Verify whitelist events are allowed without authorization.
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E5F
+ */
+HWTEST_F(DAudioSinkDevTest, IsEventAllowedByHardwareAccess_001, TestSize.Level1)
+{
+    ASSERT_NE(sinkDev_, nullptr);
+    EXPECT_EQ(DH_SUCCESS, sinkDev_->AwakeAudioDev());
+    ASSERT_NE(sinkDev_->handler_, nullptr);
+    DAudioAccessConfigManager::GetInstance().ClearAccessConfig();
+    std::vector<int32_t> whitelistEvents = {
+        OPEN_SPEAKER, OPEN_MIC, CTRL_OPENED, CTRL_CLOSED, CLOSE_MIC, MIC_CLOSED, MIC_OPENED
+    };
+    for (auto eventType : whitelistEvents) {
+        auto msgEvent = AppExecFwk::InnerEvent::Get(static_cast<uint32_t>(eventType), 0);
+        ASSERT_NE(msgEvent, nullptr);
+        EXPECT_TRUE(sinkDev_->handler_->IsEventAllowedByHardwareAccess(msgEvent));
+    }
+}
+
+/**
+ * @tc.name: IsEventAllowedByHardwareAccess_002
+ * @tc.desc: Verify non-whitelist events are blocked without authorization.
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E5F
+ */
+HWTEST_F(DAudioSinkDevTest, IsEventAllowedByHardwareAccess_002, TestSize.Level1)
+{
+    ASSERT_NE(sinkDev_, nullptr);
+    EXPECT_EQ(DH_SUCCESS, sinkDev_->AwakeAudioDev());
+    ASSERT_NE(sinkDev_->handler_, nullptr);
+    DAudioAccessConfigManager::GetInstance().ClearAccessConfig();
+    std::vector<int32_t> nonWhitelistEvents = { CLOSE_SPEAKER, SPEAKER_OPENED, SPEAKER_CLOSED };
+    for (auto eventType : nonWhitelistEvents) {
+        auto msgEvent = AppExecFwk::InnerEvent::Get(static_cast<uint32_t>(eventType), 0);
+        ASSERT_NE(msgEvent, nullptr);
+        EXPECT_FALSE(sinkDev_->handler_->IsEventAllowedByHardwareAccess(msgEvent));
+    }
+}
+
+/**
+ * @tc.name: IsEventAllowedByHardwareAccess_003
+ * @tc.desc: Verify non-whitelist events are allowed with authorization granted.
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E5F
+ */
+HWTEST_F(DAudioSinkDevTest, IsEventAllowedByHardwareAccess_003, TestSize.Level1)
+{
+    ASSERT_NE(sinkDev_, nullptr);
+    EXPECT_EQ(DH_SUCCESS, sinkDev_->AwakeAudioDev());
+    ASSERT_NE(sinkDev_->handler_, nullptr);
+    DAudioAccessConfigManager::GetInstance().ClearAccessConfig();
+    DAudioAccessConfigManager::GetInstance().SetAuthorizationGranted(sinkDev_->devId_, true);
+    std::vector<int32_t> nonWhitelistEvents = { CLOSE_SPEAKER, SPEAKER_OPENED, SPEAKER_CLOSED };
+    for (auto eventType : nonWhitelistEvents) {
+        auto msgEvent = AppExecFwk::InnerEvent::Get(static_cast<uint32_t>(eventType), 0);
+        ASSERT_NE(msgEvent, nullptr);
+        EXPECT_TRUE(sinkDev_->handler_->IsEventAllowedByHardwareAccess(msgEvent));
+    }
+    DAudioAccessConfigManager::GetInstance().ClearAccessConfig();
 }
 
 /**

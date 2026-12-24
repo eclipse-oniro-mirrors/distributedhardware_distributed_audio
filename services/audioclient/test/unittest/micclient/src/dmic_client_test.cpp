@@ -15,12 +15,48 @@
 
 #include "dmic_client_test.h"
 
+#include <chrono>
+
 #include "audio_event.h"
+#include "av_sync_utils.h"
+#include "daudio_errorcode.h"
+#include "iaccess_listener.h"
 
 using namespace testing::ext;
 
 namespace OHOS {
 namespace DistributedHardware {
+class MockIAudioDataTransportFail : public IAudioDataTransport {
+public:
+    int32_t SetUp(const AudioParam &localParam, const AudioParam &remoteParam,
+        const std::shared_ptr<IAudioDataTransCallback> &callback, const PortCapType capType) override
+    {
+        return DH_SUCCESS;
+    }
+    int32_t Start() override { return ERR_DH_AUDIO_FAILED; }
+    int32_t Stop() override { return DH_SUCCESS; }
+    int32_t Release() override { return DH_SUCCESS; }
+    int32_t Pause() override { return DH_SUCCESS; }
+    int32_t Restart(const AudioParam &localParam, const AudioParam &remoteParam) override { return DH_SUCCESS; }
+    int32_t FeedAudioData(std::shared_ptr<AudioData> &audioData) override { return DH_SUCCESS; }
+    int32_t InitEngine(IAVEngineProvider *providerPtr) override { return DH_SUCCESS; }
+    int32_t SendMessage(uint32_t type, std::string content, std::string dstDevId) override { return DH_SUCCESS; }
+    int32_t CreateCtrl() override { return DH_SUCCESS; }
+};
+
+class MicTestAccessListener : public IAccessListener {
+public:
+    sptr<IRemoteObject> AsObject() override { return nullptr; }
+    void OnRequestHardwareAccess(const std::string &requestId, AuthDeviceInfo info, const DHType dhType,
+        const std::string &pkgName) override
+    {
+        (void)requestId;
+        (void)info;
+        (void)dhType;
+        (void)pkgName;
+    }
+};
+
 void DMicClientTest::SetUpTestCase(void) {}
 
 void DMicClientTest::TearDownTestCase(void) {}
@@ -285,6 +321,179 @@ HWTEST_F(DMicClientTest, SetEnhanceParameter_003, TestSize.Level0)
     int32_t ret = micClient_->SetEnhanceParameter(event);
     EXPECT_NE(ERR_DH_AUDIO_CLIENT_PARAM_ERROR, ret);
     EXPECT_TRUE(ret == DH_SUCCESS || ret == ERR_DH_AUDIO_FAILED);
+}
+
+HWTEST_F(DMicClientTest, SendSilenceFrame_001, TestSize.Level1)
+{
+    ASSERT_TRUE(micClient_ != nullptr);
+    micClient_->micTrans_ = std::make_shared<MockIAudioDataTransport>();
+    micClient_->audioParam_.comParam.frameSize = 1024;
+    micClient_->micDataPts_.store(0);
+    int64_t ptsBefore = micClient_->micDataPts_.load();
+    micClient_->SendSilenceFrame();
+    int64_t ptsAfter = micClient_->micDataPts_.load();
+    EXPECT_EQ(ptsAfter - ptsBefore, micClient_->AUDIO_FRAME_INTERVAL_US);
+}
+
+HWTEST_F(DMicClientTest, SendSilenceFrame_002, TestSize.Level1)
+{
+    ASSERT_TRUE(micClient_ != nullptr);
+    micClient_->micTrans_ = nullptr;
+    micClient_->audioParam_.comParam.frameSize = 1024;
+    micClient_->micDataPts_.store(100);
+    int64_t ptsBefore = micClient_->micDataPts_.load();
+    EXPECT_NO_FATAL_FAILURE(micClient_->SendSilenceFrame());
+    int64_t ptsAfter = micClient_->micDataPts_.load();
+    EXPECT_EQ(ptsAfter - ptsBefore, micClient_->AUDIO_FRAME_INTERVAL_US);
+}
+
+HWTEST_F(DMicClientTest, HandleAuthDenied_001, TestSize.Level1)
+{
+    ASSERT_TRUE(micClient_ != nullptr);
+    EXPECT_NO_FATAL_FAILURE(micClient_->HandleAuthDenied());
+}
+
+HWTEST_F(DMicClientTest, StopCapture_003, TestSize.Level1)
+{
+    ASSERT_TRUE(micClient_ != nullptr);
+    micClient_->micTrans_ = std::make_shared<MockIAudioDataTransport>();
+    micClient_->clientStatus_ = AudioStatus::STATUS_START;
+    micClient_->isCapturerStarted_.store(true);
+    micClient_->isAuthRequired_.store(true);
+    EXPECT_EQ(ERR_DH_AUDIO_FAILED, micClient_->StopCapture());
+    EXPECT_FALSE(micClient_->isCapturerStarted_.load());
+    EXPECT_EQ(micClient_->clientStatus_, AudioStatus::STATUS_STOP);
+}
+
+/**
+ * @tc.name: StartCapture_002
+ * @tc.desc: Verify StartCapture with needAuth=true (auth path, micTrans Start succeeds).
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E6G
+ */
+HWTEST_F(DMicClientTest, StartCapture_002, TestSize.Level1)
+{
+    ASSERT_TRUE(micClient_ != nullptr);
+    sptr<MicTestAccessListener> listener(new MicTestAccessListener());
+    std::string pkgName = "com.test.micauth";
+    int32_t timeOut = 5000;
+    DAudioAccessConfigManager::GetInstance().SetAccessConfig(listener, timeOut, pkgName);
+
+    micClient_->micTrans_ = std::make_shared<MockIAudioDataTransport>();
+    micClient_->audioCapturer_.reset(reinterpret_cast<AudioStandard::AudioCapturer *>(0x1));
+    micClient_->clientStatus_ = AudioStatus::STATUS_READY;
+
+    int32_t ret = micClient_->StartCapture();
+    bool authRequired = micClient_->isAuthRequired_.load();
+    bool capturerStarted = micClient_->isCapturerStarted_.load();
+    AudioStatus status = micClient_->clientStatus_;
+
+    (void)micClient_->audioCapturer_.release();
+    micClient_->clientStatus_ = AudioStatus::STATUS_IDLE;
+    DAudioAccessConfigManager::GetInstance().SetSkipEncoderAuth(false);
+    DAudioAccessConfigManager::GetInstance().ClearAccessConfigByPkgName(pkgName);
+
+    EXPECT_TRUE(authRequired);
+    EXPECT_EQ(DH_SUCCESS, ret);
+    EXPECT_FALSE(capturerStarted);
+    EXPECT_EQ(status, AudioStatus::STATUS_START);
+}
+
+/**
+ * @tc.name: StartCapture_003
+ * @tc.desc: Verify StartCapture with needAuth=true and micTrans Start fails.
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E6G
+ */
+HWTEST_F(DMicClientTest, StartCapture_003, TestSize.Level1)
+{
+    ASSERT_TRUE(micClient_ != nullptr);
+    sptr<MicTestAccessListener> listener(new MicTestAccessListener());
+    std::string pkgName = "com.test.micauth.fail";
+    int32_t timeOut = 5000;
+    DAudioAccessConfigManager::GetInstance().SetAccessConfig(listener, timeOut, pkgName);
+
+    micClient_->micTrans_ = std::make_shared<MockIAudioDataTransportFail>();
+    micClient_->audioCapturer_.reset(reinterpret_cast<AudioStandard::AudioCapturer *>(0x1));
+    micClient_->clientStatus_ = AudioStatus::STATUS_READY;
+
+    int32_t ret = micClient_->StartCapture();
+    bool authRequired = micClient_->isAuthRequired_.load();
+
+    (void)micClient_->audioCapturer_.release();
+    micClient_->micTrans_ = nullptr;
+    micClient_->clientStatus_ = AudioStatus::STATUS_IDLE;
+    DAudioAccessConfigManager::GetInstance().SetSkipEncoderAuth(false);
+    DAudioAccessConfigManager::GetInstance().ClearAccessConfigByPkgName(pkgName);
+
+    EXPECT_TRUE(authRequired);
+    EXPECT_NE(DH_SUCCESS, ret);
+}
+
+/**
+ * @tc.name: StartCapture_004
+ * @tc.desc: Verify StartCapture with needAuth=false and null audioCapturer at STATUS_READY.
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E6G
+ */
+HWTEST_F(DMicClientTest, StartCapture_004, TestSize.Level1)
+{
+    ASSERT_TRUE(micClient_ != nullptr);
+    micClient_->micTrans_ = std::make_shared<MockIAudioDataTransport>();
+    micClient_->audioCapturer_ = nullptr;
+    micClient_->clientStatus_ = AudioStatus::STATUS_READY;
+
+    EXPECT_EQ(ERR_DH_AUDIO_NULLPTR, micClient_->StartCapture());
+    EXPECT_FALSE(micClient_->isAuthRequired_.load());
+    micClient_->clientStatus_ = AudioStatus::STATUS_IDLE;
+}
+
+/**
+ * @tc.name: CaptureThreadRunning_001
+ * @tc.desc: Verify CaptureThreadRunning sends silence frames when auth required and networkId is empty.
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E6G
+ */
+HWTEST_F(DMicClientTest, CaptureThreadRunning_001, TestSize.Level1)
+{
+    ASSERT_TRUE(micClient_ != nullptr);
+    micClient_->micTrans_ = std::make_shared<MockIAudioDataTransport>();
+    micClient_->audioParam_.comParam.frameSize = 1024;
+    micClient_->micDataPts_.store(0);
+    micClient_->isAuthRequired_.store(true);
+    micClient_->isCapturerStarted_.store(false);
+    micClient_->isCaptureReady_.store(true);
+
+    micClient_->captureDataThread_ = std::thread([this]() {
+        micClient_->CaptureThreadRunning();
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    micClient_->isCaptureReady_.store(false);
+    if (micClient_->captureDataThread_.joinable()) {
+        micClient_->captureDataThread_.join();
+    }
+    EXPECT_GT(micClient_->micDataPts_.load(), 0);
+
+    micClient_->isAuthRequired_.store(false);
+    micClient_->micTrans_ = nullptr;
+}
+
+/**
+ * @tc.name: Release_002
+ * @tc.desc: Verify Release exercises SetSkipEncoderAuth(false) with STATUS_STOP.
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E6G
+ */
+HWTEST_F(DMicClientTest, Release_002, TestSize.Level1)
+{
+    ASSERT_TRUE(micClient_ != nullptr);
+    micClient_->micTrans_ = std::make_shared<MockIAudioDataTransport>();
+    micClient_->audioCapturer_ = nullptr;
+    micClient_->clientStatus_ = AudioStatus::STATUS_STOP;
+
+    EXPECT_EQ(ERR_DH_AUDIO_FAILED, micClient_->Release());
+    EXPECT_EQ(micClient_->clientStatus_, AudioStatus::STATUS_IDLE);
+    EXPECT_EQ(nullptr, micClient_->micTrans_);
 }
 } // DistributedHardware
 } // OHOS

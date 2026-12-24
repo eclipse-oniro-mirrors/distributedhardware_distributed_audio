@@ -77,6 +77,8 @@ private:
     int32_t TransSetUp();
     void AudioFwkCaptureData();
     void CalcMicDataPts();
+    void SendSilenceFrame();
+    void HandleAuthDenied();
 private:
     constexpr static uint8_t CHANNEL_WAIT_SECONDS = 5;
     static constexpr const char* CAPTURETHREAD = "captureThread";
@@ -108,6 +110,8 @@ private:
     constexpr static int32_t AUDIO_FRAME_INTERVAL_MS = 20;
     std::atomic<int64_t> getAudioTimeCounter_ = 0;
     int64_t frameIndex_ = 0;
+    std::atomic<bool> isCapturerStarted_ = false;
+    std::atomic<bool> isAuthRequired_ = false;
 };
 } // DistributedHardware
 } // OHOS
