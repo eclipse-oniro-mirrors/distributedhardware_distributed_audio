@@ -1318,7 +1318,7 @@ int32_t DAudioSourceDev::CloseMicNew(const std::string &args)
     if (mic->Release() != DH_SUCCESS) {
         closeStatus = false;
     }
-    if(!closeStatus) {
+    if (!closeStatus) {
         return ERR_DH_AUDIO_FAILED;
     }
     return DH_SUCCESS;
