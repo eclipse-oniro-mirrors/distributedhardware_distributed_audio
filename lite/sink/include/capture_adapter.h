@@ -16,6 +16,7 @@
 #ifndef OHOS_AUDIO_LITE_CAPTURE_SOURCE_H
 #define OHOS_AUDIO_LITE_CAPTURE_SOURCE_H
 
+#include <atomic>
 #include <memory>
 
 #include "daudio_sink_lite_common.h"
@@ -53,9 +54,11 @@ private:
     std::unique_ptr<OHOS::Audio::AudioCapturer> capturer_;
     CaptureFormat format_;
     size_t frameBytes_ = 0;
-    bool opened_ = false;
-    bool started_ = false;
-    bool closed_ = false;
+    // Atomic: a teardown Stop may race a ReadFrame check. capturer_ lifetime is
+    // guarded by the controller's join-before-Stop/Close discipline.
+    std::atomic<bool> opened_{false};
+    std::atomic<bool> started_{false};
+    std::atomic<bool> closed_{false};
 };
 } // namespace DistributedHardware
 } // namespace OHOS

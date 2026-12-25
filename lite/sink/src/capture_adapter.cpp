@@ -216,11 +216,11 @@ int32_t AudioLiteCaptureSource::Stop()
     if (!started_) {
         return DAUDIO_OK;
     }
-    started_ = false;
     if (capturer_ == nullptr || !capturer_->Stop()) {
         DHLOGE("capture stop failed");
         return DAUDIO_ERR_CAPTURE;
     }
+    started_ = false;
     DHLOGI("Stop capturer.");
     return DAUDIO_OK;
 }
