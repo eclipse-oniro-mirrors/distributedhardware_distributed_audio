@@ -237,7 +237,7 @@ int32_t GetAudioParamStr(const std::string &params, const std::string &key, std:
         return ERR_DH_AUDIO_FAILED;
     }
     size_t pos = params.find(key);
-    if (pos == params.npos || pos + step >= params.size()||params.at(pos + step) != '=') {
+    if (pos == params.npos || pos + step >= params.size() || params.at(pos + step) != '=') {
         return ERR_DH_AUDIO_NOT_FOUND_KEY;
     }
     size_t splitPosEnd = params.find(';', pos);
