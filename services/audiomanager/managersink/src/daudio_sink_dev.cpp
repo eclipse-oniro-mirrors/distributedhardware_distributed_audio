@@ -147,7 +147,7 @@ int32_t DAudioSinkDev::TaskOpenDSpeaker(const std::string &args)
     CHECK_AND_FREE_RETURN_RET_LOG(dhIdItem == NULL || !cJSON_IsString(dhIdItem),
         ERR_DH_AUDIO_FAILED, jParam, "Get dhId from cjson failed.");
     int32_t dhId = ConvertString2Int(std::string(dhIdItem->valuestring));
-    CHECK_AND_FREE_RETURN_RET_LOG(dhId == -1, ERR_DH_AUDIO_NULLPTR, jParam, "Parse dhId error.");
+    CHECK_AND_FREE_RETURN_RET_LOG(dhId == ERR_DH_AUDIO_FAILED, ERR_DH_AUDIO_NULLPTR, jParam, "Parse dhId error.");
     std::shared_ptr<ISpkClient> speakerClient = nullptr;
     {
         std::lock_guard<std::mutex> devLck(spkClientMutex_);
@@ -314,7 +314,7 @@ int32_t DAudioSinkDev::TaskOpenDMic(const std::string &args)
     CHECK_AND_FREE_RETURN_RET_LOG(ret != DH_SUCCESS, ret, jParam,
         "Get audio param from cjson failed, error code %{public}d.", ret);
     int32_t dhId = ParseDhidFromEvent(args);
-    CHECK_AND_FREE_RETURN_RET_LOG(dhId == -1, ERR_DH_AUDIO_NULLPTR, jParam, "%{public}s", "Parse dhId error.");
+    CHECK_AND_FREE_RETURN_RET_LOG(dhId == ERR_DH_AUDIO_FAILED, ERR_DH_AUDIO_NULLPTR, jParam, "%{public}s", "error.");
     cJSON_Delete(jParam);
     micDhId_ = std::to_string(dhId);
     std::shared_ptr<DMicClient> micClient = nullptr;
@@ -827,7 +827,7 @@ void DAudioSinkDev::SinkEventHandler::NotifyCtrlOpened(const AppExecFwk::InnerEv
     CHECK_NULL_VOID(sinkDevObj);
 
     int32_t dhId = sinkDevObj->ParseDhidFromEvent(eventParam);
-    CHECK_AND_RETURN_LOG(dhId == -1, "%{public}s", "Parse dhId error.");
+    CHECK_AND_RETURN_LOG(dhId == ERR_DH_AUDIO_FAILED, "%{public}s", "Parse dhId error.");
     int32_t ret = sinkDevObj->ParseResultFromEvent(eventParam);
     sinkDevObj->NotifySourceDev(NOTIFY_OPEN_CTRL_RESULT, std::to_string(dhId), ret);
     DHLOGI("Init sink device task end, notify source ret %{public}d.", ret);
@@ -851,7 +851,7 @@ void DAudioSinkDev::SinkEventHandler::NotifyOpenSpeaker(const AppExecFwk::InnerE
     CHECK_NULL_VOID(sinkDevObj);
 
     int32_t dhId = sinkDevObj->ParseDhidFromEvent(eventParam);
-    CHECK_AND_RETURN_LOG(dhId == -1, "%{public}s", "Parse dhId error.");
+    CHECK_AND_RETURN_LOG(dhId == ERR_DH_AUDIO_FAILED, "%{public}s", "Parse dhId error.");
     int32_t ret = ParseValueFromEvent(eventParam, KEY_USERID);
     sinkDevObj->SetUserId(ret == ERR_DH_AUDIO_FAILED ? -1 : ret);
     sinkDevObj->SetTokenId(ParseValueFromEvent(eventParam, KEY_TOKENID));

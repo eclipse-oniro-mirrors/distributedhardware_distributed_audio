@@ -99,7 +99,7 @@ private:
     IAVEngineProvider *rcvProviderPtr_ = nullptr;
     void *pSHandler_ = nullptr;
     void *pRHandler_ = nullptr;
-    std::atomic<bool> isHicollieRunning_ = true;
+    std::atomic<bool> isHicollieRunning_ = false;
     uint64_t callerTokenId_ = 0;
     uint32_t enableFirstTokenId_ = 0;
 

@@ -1347,5 +1347,38 @@ HWTEST_F(DAudioSinkDevTest, TaskOpenDMic_config_enabled, TestSize.Level1)
     EXPECT_NE(DH_SUCCESS, sinkDev_->TaskOpenDMic(args));
     loader.micSinkEnabled_ = saved;
 }
+
+/**
+ * @tc.name: ConvertString2Int_001
+ * @tc.desc: Verify ConvertString2Int returns ERR_DH_AUDIO_FAILED for non-numeric input.
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E5F
+ */
+HWTEST_F(DAudioSinkDevTest, ConvertString2Int_001, TestSize.Level1)
+{
+    ASSERT_NE(sinkDev_, nullptr);
+    std::string nonNum = "abc";
+    EXPECT_EQ(ERR_DH_AUDIO_FAILED, sinkDev_->ConvertString2Int(nonNum));
+
+    std::string empty;
+    EXPECT_EQ(ERR_DH_AUDIO_FAILED, sinkDev_->ConvertString2Int(empty));
+
+    std::string validNum = "123";
+    EXPECT_EQ(123, sinkDev_->ConvertString2Int(validNum));
+}
+
+/**
+ * @tc.name: NotifySourceDev_001
+ * @tc.desc: Verify NotifySourceDev handles invalid dhId correctly.
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E5F
+ */
+HWTEST_F(DAudioSinkDevTest, NotifySourceDev_001, TestSize.Level1)
+{
+    ASSERT_NE(sinkDev_, nullptr);
+    std::string invalidDhId = "notANumber";
+    int32_t result = 0;
+    EXPECT_NO_FATAL_FAILURE(sinkDev_->NotifySourceDev(AUDIO_START, invalidDhId, result));
+}
 } // DistributedHardware
 } // OHOS

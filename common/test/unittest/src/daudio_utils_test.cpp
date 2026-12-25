@@ -258,6 +258,35 @@ HWTEST_F(DAudioUtilsTest, DAudioUtilTest_005, TestSize.Level1)
 }
 
 /**
+ * @tc.name: DAudioUtilTest_GetAudioParamStr_001
+ * @tc.desc: Verify the GetAudioParamStr function including bounds check.
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E5U
+ */
+HWTEST_F(DAudioUtilsTest, DAudioUtilTest_GetAudioParamStr_001, TestSize.Level1)
+{
+    std::string params = "";
+    std::string key = "";
+    std::string value;
+    EXPECT_EQ(ERR_DH_AUDIO_FAILED, GetAudioParamStr(params, key, value));
+
+    params = "params";
+    key = "key";
+    EXPECT_EQ(ERR_DH_AUDIO_NOT_FOUND_KEY, GetAudioParamStr(params, key, value));
+
+    params = "akey";
+    EXPECT_EQ(ERR_DH_AUDIO_NOT_FOUND_KEY, GetAudioParamStr(params, key, value));
+
+    params = "key=value";
+    EXPECT_EQ(DH_SUCCESS, GetAudioParamStr(params, key, value));
+    EXPECT_EQ("value", value);
+
+    params = "param1=val1;key=val2;param2=val3;";
+    EXPECT_EQ(DH_SUCCESS, GetAudioParamStr(params, key, value));
+    EXPECT_EQ("val2", value);
+}
+
+/**
  * @tc.name: DAudioLogTest_006
  * @tc.desc: Verify the JsonParamCheck function.
  * @tc.type: FUNC
