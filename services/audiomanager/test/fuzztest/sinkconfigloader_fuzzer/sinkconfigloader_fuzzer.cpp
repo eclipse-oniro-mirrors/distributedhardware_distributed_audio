@@ -37,8 +37,7 @@ void SinkConfigLoaderFuzzTest(const uint8_t *data, size_t size)
     /* First call loads and parses the config file, later calls hit the initialized branch. */
     (void)loader.Init();
     uint8_t repeatCnt = data[0] % MAX_INIT_REPEAT_CNT + 1;
-    for (uint8_t i = 0; i < repeatCnt; ++i)
-    {
+    for (uint8_t i = 0; i < repeatCnt; ++i) {
         (void)loader.Init();
     }
     (void)loader.IsMicSinkEnabled();
