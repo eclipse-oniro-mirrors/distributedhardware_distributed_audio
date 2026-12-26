@@ -24,6 +24,7 @@ namespace OHOS {
 namespace DistributedHardware {
 namespace {
 constexpr size_t MIN_FUZZ_DATA_LEN = sizeof(uint8_t);
+constexpr uint8_t MAX_INIT_REPEAT_CNT = 4;
 constexpr int32_t FUZZER_EXIT_CODE = 0;
 } // namespace
 
@@ -35,7 +36,11 @@ void SinkConfigLoaderFuzzTest(const uint8_t *data, size_t size)
     auto &loader = DAudioSinkConfigLoader::GetInstance();
     /* First call loads and parses the config file, later calls hit the initialized branch. */
     (void)loader.Init();
-    (void)loader.Init();
+    uint8_t repeatCnt = data[0] % MAX_INIT_REPEAT_CNT + 1;
+    for (uint8_t i = 0; i < repeatCnt; ++i)
+    {
+        (void)loader.Init();
+    }
     (void)loader.IsMicSinkEnabled();
     (void)loader.IsSpeakerSinkEnabled();
 }
