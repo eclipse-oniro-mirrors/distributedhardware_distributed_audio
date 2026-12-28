@@ -39,6 +39,7 @@ constexpr uint32_t DRAIN_MAX_FRAMES = 16U;
 constexpr uint64_t SEND_FAILURE_THRESHOLD = 10U;
 constexpr int32_t POP_TIMEOUT_MS = 50;
 constexpr int32_t SLOW_READ_RETRY_MS = 10;
+constexpr int32_t CONTROL_WAIT_TIMEOUT_S = 10;
 constexpr const char *DH_ID_MIC = "134217729";
 constexpr const char *DEFAULT_TASK_CODE = "0";
 
@@ -133,9 +134,7 @@ AudioSinkController::~AudioSinkController()
         sending_ = false;
     }
     eventCond_.notify_all();
-    if (capture_ != nullptr) {
-        (void)capture_->Stop();
-    }
+    // Join all threads before touching capture_: the worker owns Open/Start/Close.
     if (worker_.joinable()) {
         worker_.join();
     }
@@ -144,6 +143,9 @@ AudioSinkController::~AudioSinkController()
     }
     if (senderThread_.joinable()) {
         senderThread_.join();
+    }
+    if (capture_ != nullptr) {
+        (void)capture_->Stop();
     }
 }
 
@@ -218,7 +220,7 @@ void AudioSinkController::OnTransportEvent(const TransportEvent &event)
 
 int32_t AudioSinkController::Start(const std::string &peerDevId)
 {
-    if (capture_ == nullptr || ComputeFrameBytes(format_) == 0) {
+    if (ComputeFrameBytes(format_) == 0) {
         return DAUDIO_ERR_PARAM;
     }
     std::unique_lock<std::mutex> lock(mutex_);
@@ -227,6 +229,10 @@ int32_t AudioSinkController::Start(const std::string &peerDevId)
     }
     if (state_ != AudioSinkState::IDLE) {
         return DAUDIO_ERR_BUSY;
+    }
+    // DoStart recreates capture_ under mutex_.
+    if (capture_ == nullptr) {
+        return DAUDIO_ERR_PARAM;
     }
     std::string peer = peerDevId.empty() ? lastPeerDevId_ : peerDevId;
     if (transport_ != nullptr && peer.empty()) {
@@ -241,7 +247,10 @@ int32_t AudioSinkController::Start(const std::string &peerDevId)
     event.dstDevId = peer;
     events_.push_back(event);
     eventCond_.notify_all();
-    doneCond_.wait(lock, [this] { return startCompleted_; });
+    if (!doneCond_.wait_for(lock, std::chrono::seconds(CONTROL_WAIT_TIMEOUT_S),
+        [this] { return startCompleted_; })) {
+        return DAUDIO_ERR_TIMEOUT;
+    }
     return startResult_;
 }
 
@@ -260,7 +269,11 @@ int32_t AudioSinkController::Stop()
     event.kind = Event::CLOSE;
     events_.push_back(event);
     eventCond_.notify_all();
-    doneCond_.wait(lock, [this] { return state_ == AudioSinkState::IDLE; });
+    if (!doneCond_.wait_for(lock, std::chrono::seconds(CONTROL_WAIT_TIMEOUT_S),
+        [this] { return state_ == AudioSinkState::IDLE; })) {
+        // A stalled capture read must not hang the caller; the worker keeps running.
+        return DAUDIO_ERR_TIMEOUT;
+    }
     return lastResult_;
 }
 

@@ -38,11 +38,19 @@ struct SocketParams {
     int32_t dataType = 0;
 };
 
+// Dispatch copies counted under g_callbackMutex; Close() waits for zero.
+struct CallbackInflight {
+    std::mutex mutex;
+    std::condition_variable cond;
+    int32_t count = 0;
+};
+
 struct SocketCallbacks {
     std::function<void(int32_t socket, const std::string &peerNetworkId, int32_t dataType)> onBind;
     std::function<void(int32_t socket, int32_t reason)> onShutdown;
     std::function<void(int32_t socket, const uint8_t *data, size_t len)> onBytes;
     std::function<void(int32_t socket, int32_t errorCode)> onError;
+    std::shared_ptr<CallbackInflight> inflight;
 };
 
 class ITransportSocket {
@@ -166,6 +174,7 @@ private:
     std::thread reassertThread_;
     std::condition_variable reassertCond_;
     bool reassertStop_ = false;
+    std::shared_ptr<CallbackInflight> inflight_ = std::make_shared<CallbackInflight>();
 };
 } // namespace DistributedHardware
 } // namespace OHOS

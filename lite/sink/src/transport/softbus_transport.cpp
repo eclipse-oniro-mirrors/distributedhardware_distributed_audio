@@ -63,6 +63,32 @@ std::string ResolveSessionPeer(int32_t sessionSocket)
     return std::string(peer);
 }
 
+// Called under g_callbackMutex; release/Close take only inflight->mutex.
+void CountInflightCopy(const SocketCallbacks &callbacks)
+{
+    if (callbacks.inflight != nullptr) {
+        std::lock_guard<std::mutex> lock(callbacks.inflight->mutex);
+        ++callbacks.inflight->count;
+    }
+}
+
+class InflightRelease final {
+public:
+    explicit InflightRelease(const std::shared_ptr<CallbackInflight> &inflight) : inflight_(inflight) {}
+    InflightRelease(const InflightRelease &) = delete;
+    InflightRelease &operator=(const InflightRelease &) = delete;
+    ~InflightRelease()
+    {
+        if (inflight_ != nullptr) {
+            std::lock_guard<std::mutex> lock(inflight_->mutex);
+            --inflight_->count;
+            inflight_->cond.notify_all();
+        }
+    }
+private:
+    std::shared_ptr<CallbackInflight> inflight_;
+};
+
 bool FindCallbacks(int32_t socket, SocketCallbacks &callbacks, int32_t &matchedSocket)
 {
     std::lock_guard<std::mutex> lock(g_callbackMutex);
@@ -70,12 +96,14 @@ bool FindCallbacks(int32_t socket, SocketCallbacks &callbacks, int32_t &matchedS
     if (iter != g_callbacks.end()) {
         callbacks = iter->second;
         matchedSocket = socket;
+        CountInflightCopy(callbacks);
         return true;
     }
     if (g_listenCallbacks.size() == 1U) {
         auto listenIter = g_listenCallbacks.begin();
         callbacks = listenIter->second;
         matchedSocket = listenIter->first;
+        CountInflightCopy(callbacks);
         return true;
     }
     matchedSocket = -1;
@@ -137,8 +165,12 @@ void OnBindCallback(int32_t socket, PeerSocketInfo info)
 {
     SocketCallbacks callbacks;
     int32_t matchedSocket = -1;
-    if (!FindCallbacks(socket, callbacks, matchedSocket) || !callbacks.onBind) {
+    if (!FindCallbacks(socket, callbacks, matchedSocket)) {
         (void)std::fprintf(stderr, "[SoftbusTransport] OnBind miss, sessionId=%d\n", socket);
+        return;
+    }
+    InflightRelease release(callbacks.inflight);
+    if (!callbacks.onBind) {
         return;
     }
     if (matchedSocket != socket) {
@@ -161,6 +193,7 @@ void OnShutdownCallback(int32_t socket, ShutdownReason reason)
     if (!FindCallbacks(socket, callbacks, matchedSocket)) {
         return;
     }
+    InflightRelease release(callbacks.inflight);
     if (matchedSocket == socket) {
         UnregisterCallbacks(socket);
     } else {
@@ -175,7 +208,11 @@ void OnBytesCallback(int32_t socket, const void *data, uint32_t dataLen)
 {
     SocketCallbacks callbacks;
     int32_t matchedSocket = -1;
-    if (!FindCallbacks(socket, callbacks, matchedSocket) || !callbacks.onBytes) {
+    if (!FindCallbacks(socket, callbacks, matchedSocket)) {
+        return;
+    }
+    InflightRelease release(callbacks.inflight);
+    if (!callbacks.onBytes) {
         return;
     }
     if (matchedSocket != socket) {
@@ -188,7 +225,11 @@ void OnErrorCallback(int32_t socket, int32_t errorCode)
 {
     SocketCallbacks callbacks;
     int32_t matchedSocket = -1;
-    if (!FindCallbacks(socket, callbacks, matchedSocket) || !callbacks.onError) {
+    if (!FindCallbacks(socket, callbacks, matchedSocket)) {
+        return;
+    }
+    InflightRelease release(callbacks.inflight);
+    if (!callbacks.onError) {
         return;
     }
     if (matchedSocket != socket) {
@@ -430,6 +471,7 @@ int32_t SoftbusTransport::OpenControlAttempt(uint32_t attempt)
 SocketCallbacks SoftbusTransport::MakeControlCallbacks()
 {
     SocketCallbacks callbacks;
+    callbacks.inflight = inflight_;
     callbacks.onBind = [this](int32_t id, const std::string &peerNetworkId, int32_t dataType) {
         (void)dataType;
         HandleControlBind(id, peerNetworkId);
@@ -684,6 +726,7 @@ int32_t SoftbusTransport::CreateDataSocket(const std::string &dataName,
 SocketCallbacks SoftbusTransport::MakeDataCallbacks()
 {
     SocketCallbacks callbacks;
+    callbacks.inflight = inflight_;
     callbacks.onShutdown = [this](int32_t id, int32_t reason) {
         HandleShutdown(id, reason);
     };
@@ -846,6 +889,12 @@ int32_t SoftbusTransport::Close()
     }
     if (controlSocket >= 0) {
         socket_->Shutdown(controlSocket);
+    }
+    // Wait for dispatch copies taken before UnregisterCallbacks. Hold no other
+    // lock here: in-flight callbacks acquire mutex_ and g_callbackMutex.
+    {
+        std::unique_lock<std::mutex> lock(inflight_->mutex);
+        inflight_->cond.wait(lock, [this] { return inflight_->count == 0; });
     }
     {
         std::lock_guard<std::mutex> lock(mutex_);
