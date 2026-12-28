@@ -894,7 +894,11 @@ int32_t DMicDev::SendMessage(uint32_t type, std::string content, std::string dst
         return ERR_DH_AUDIO_NULLPTR;
     }
     CHECK_NULL_RETURN(micCtrlTrans_, ERR_DH_AUDIO_NULLPTR);
-    micCtrlTrans_->SendAudioEvent(type, content, dstDevId);
+    int32_t ret = micCtrlTrans_->SendAudioEvent(type, content, dstDevId);
+    if (ret != DH_SUCCESS) {
+        DHLOGE("SendAudioEvent failed. ret: %{public}d", ret);
+        return ret;
+    }
     return DH_SUCCESS;
 }
 
