@@ -316,6 +316,7 @@ int32_t DSpeakerDev::Stop()
 int32_t DSpeakerDev::Release()
 {
     DHLOGI("Release speaker device.");
+    MmapStop();
     if (ashmem_ != nullptr) {
         ashmem_->UnmapAshmem();
         ashmem_->CloseAshmem();
@@ -437,6 +438,10 @@ int32_t DSpeakerDev::RefreshAshmemInfo(const int32_t streamId,
 int32_t DSpeakerDev::MmapStart()
 {
     CHECK_NULL_RETURN(ashmem_, ERR_DH_AUDIO_NULLPTR);
+    isEnqueueRunning_.store(false);
+    if (enqueueDataThread_.joinable()) {
+        enqueueDataThread_.join();
+    }
     isEnqueueRunning_.store(true);
     enqueueDataThread_ = std::thread([this]() { this->EnqueueThread(); });
     if (pthread_setname_np(enqueueDataThread_.native_handle(), ENQUEUE_THREAD) != DH_SUCCESS) {
