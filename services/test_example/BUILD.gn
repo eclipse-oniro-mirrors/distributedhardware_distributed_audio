@@ -15,6 +15,7 @@ import("//build/ohos.gni")
 import("../../distributedaudio.gni")
 
 ohos_executable("audio_distributed_test") {
+  branch_protector_ret = "pac_ret"
   sanitize = {
     cfi = true
     cfi_cross_dso = true
