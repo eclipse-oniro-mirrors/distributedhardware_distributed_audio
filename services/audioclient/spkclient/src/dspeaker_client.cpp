@@ -662,8 +662,6 @@ void DSpeakerClient::Pause()
         audioRenderer_->Flush();
         audioRenderer_->Pause();
     }
-    clientStatus_.store(AudioStatus::STATUS_START);
-    isRenderReady_.store(true);
 }
 
 void DSpeakerClient::ReStart()
