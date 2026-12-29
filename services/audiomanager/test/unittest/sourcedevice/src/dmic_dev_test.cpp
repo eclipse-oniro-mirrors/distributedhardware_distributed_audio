@@ -416,6 +416,22 @@ HWTEST_F(DMicDevTest, Release_001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: Release_002
+ * @tc.desc: Verify Release continues cleanup when micTrans_->Release() fails and propagates error.
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E5F
+ */
+HWTEST_F(DMicDevTest, Release_002, TestSize.Level1)
+{
+    mic_->micTrans_ = std::make_shared<MockIAudioDataTransportInner>();
+    int32_t ret = mic_->Release();
+    EXPECT_EQ(ERR_DH_AUDIO_FAILED, ret);
+    EXPECT_FALSE(mic_->isRingbufferOn_.load());
+    EXPECT_EQ(nullptr, mic_->ringBuffer_);
+    EXPECT_EQ(nullptr, mic_->frameData_);
+}
+
+/**
  * @tc.name: ReadTimeStampFromAVsync_001
  * @tc.desc: Verify ReadTimeStampFromAVsync function.
  * @tc.type: FUNC
@@ -700,8 +716,8 @@ HWTEST_F(DMicDevTest, SendMessage_001, TestSize.Level1)
     mic_->micTrans_ = std::make_shared<MockIAudioDataTransport>();
     // Initialize control transport
     mic_->InitCtrlTrans();
-    // Verify send message returns success
-    EXPECT_EQ(DH_SUCCESS, mic_->SendMessage(OPEN_MIC, content, dstDevId));
+    // Verify send message returns failure (no SoftBus channel in test env)
+    EXPECT_NE(DH_SUCCESS, mic_->SendMessage(OPEN_MIC, content, dstDevId));
     // Create start success event
     AVTransEvent event = { EventType::EVENT_START_SUCCESS, "", "" };
     // Handle control transport event

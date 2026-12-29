@@ -664,6 +664,10 @@ void DSpeakerClient::ReStart()
         DHLOGE("Speaker trans Restart failed.");
     }
     if (audioParam_.renderOpts.renderFlags != MMAP_MODE) {
+        isRenderReady_.store(false);
+        if (renderDataThread_.joinable()) {
+            renderDataThread_.join();
+        }
         isRenderReady_.store(true);
         auto self = shared_from_this();
         renderDataThread_ = std::thread([self]() { self->PlayThreadRunning(); });

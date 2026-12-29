@@ -522,11 +522,11 @@ int32_t DMicDev::Release()
         CHECK_AND_RETURN_RET_LOG(res != DH_SUCCESS, res, "Mic ctrl Release failed.");
     }
     CHECK_NULL_RETURN(micTrans_, DH_SUCCESS);
-    int32_t ret = micTrans_->Release();
+    int32_t ret = DH_SUCCESS;
+    ret = micTrans_->Release();
     DaudioRadar::GetInstance().ReportMicCloseProgress("Release", MicClose::RELEASE_TRANS, ret);
     if (ret != DH_SUCCESS) {
         DHLOGE("Release mic trans failed, ret: %{public}d.", ret);
-        return ret;
     }
     isRingbufferOn_.store(false);
     if (ringbufferThread_.joinable()) {
@@ -548,7 +548,7 @@ int32_t DMicDev::Release()
 #endif
     DumpFileUtil::CloseDumpFile(&dumpFileCommn_);
     DumpFileUtil::CloseDumpFile(&dumpFileFast_);
-    return DH_SUCCESS;
+    return ret;
 }
 
 bool DMicDev::IsOpened()
@@ -894,7 +894,11 @@ int32_t DMicDev::SendMessage(uint32_t type, std::string content, std::string dst
         return ERR_DH_AUDIO_NULLPTR;
     }
     CHECK_NULL_RETURN(micCtrlTrans_, ERR_DH_AUDIO_NULLPTR);
-    micCtrlTrans_->SendAudioEvent(type, content, dstDevId);
+    int32_t ret = micCtrlTrans_->SendAudioEvent(type, content, dstDevId);
+    if (ret != DH_SUCCESS) {
+        DHLOGE("SendAudioEvent failed. ret: %{public}d", ret);
+        return ret;
+    }
     return DH_SUCCESS;
 }
 

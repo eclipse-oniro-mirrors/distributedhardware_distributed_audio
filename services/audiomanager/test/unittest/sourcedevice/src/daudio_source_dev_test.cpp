@@ -1932,5 +1932,31 @@ HWTEST_F(DAudioSourceDevTest, NotifySinkDev_TriggerFirstTokenId_001, TestSize.Le
     cJSON_Delete(param);
 }
 
+/**
+ * @tc.name: CloseMicNew_001
+ * @tc.desc: Verify CloseMicNew returns ERR_DH_AUDIO_NULLPTR when dhId parse fails.
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E5F
+ */
+HWTEST_F(DAudioSourceDevTest, CloseMicNew_001, TestSize.Level1)
+{
+    EXPECT_EQ(DH_SUCCESS, sourceDev_->AwakeAudioDev());
+    std::string invalidArgs = "{\"devId\":\"1\"}";
+    EXPECT_EQ(ERR_DH_AUDIO_NULLPTR, sourceDev_->CloseMicNew(invalidArgs));
+}
+
+/**
+ * @tc.name: CloseMicNew_002
+ * @tc.desc: Verify CloseMicNew returns DH_SUCCESS when no mic device is found.
+ * @tc.type: FUNC
+ * @tc.require: AR000H0E5F
+ */
+HWTEST_F(DAudioSourceDevTest, CloseMicNew_002, TestSize.Level1)
+{
+    EXPECT_EQ(DH_SUCCESS, sourceDev_->AwakeAudioDev());
+    std::string args = "{\"dhId\":\"134217728\"}";
+    EXPECT_EQ(DH_SUCCESS, sourceDev_->CloseMicNew(args));
+}
+
 } // namespace DistributedHardware
 } // namespace OHOS

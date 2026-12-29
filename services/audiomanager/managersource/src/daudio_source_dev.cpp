@@ -1311,7 +1311,14 @@ int32_t DAudioSourceDev::CloseMicNew(const std::string &args)
 
     auto mic = FindIoDevImpl(args);
     CHECK_NULL_RETURN(mic, DH_SUCCESS);
-    if (mic->Stop() != DH_SUCCESS || mic->Release() != DH_SUCCESS) {
+    bool closeStatus = true;
+    if (mic->Stop() != DH_SUCCESS) {
+        closeStatus = false;
+    }
+    if (mic->Release() != DH_SUCCESS) {
+        closeStatus = false;
+    }
+    if (!closeStatus) {
         return ERR_DH_AUDIO_FAILED;
     }
     return DH_SUCCESS;

@@ -101,7 +101,7 @@ int32_t DAudioManagerCallback::GetAudioParamHDF(const AudioParameter& param, Aud
         "usage %{public}d, frame size %{public}" PRIu32", period %{public}" PRIu32
         ", renderFlags %{public}d, capturerFlags %{public}d, ext {%{public}s}.", paramHDF.sampleRate,
         paramHDF.channelMask, paramHDF.bitFormat, paramHDF.streamUsage, paramHDF.frameSize, paramHDF.period,
-        paramHDF.renderFlags, paramHDF.capturerFlags, paramHDF.ext.c_str());
+        paramHDF.renderFlags, paramHDF.capturerFlags, GetAnonyString(paramHDF.ext).c_str());
     return HDF_SUCCESS;
 }
 
