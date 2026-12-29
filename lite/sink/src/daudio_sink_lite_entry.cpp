@@ -25,6 +25,23 @@
 
 namespace OHOS {
 namespace DistributedHardware {
+AudioSinkLite::AudioSinkLite() : accessPolicy_(std::make_shared<MicrophoneAccessPolicy>(
+    [](const std::string &peer) { return GetUDIDByDm(peer); }, []() { return GetRandomID(); })) {}
+
+int32_t AudioSinkLite::SetAccessListener(sptr<IAccessListener> listener, int32_t &timeOut,
+    const std::string &pkgName)
+{
+    return accessPolicy_->SetListener(listener, timeOut, pkgName);
+}
+int32_t AudioSinkLite::RemoveAccessListener(const std::string &pkgName)
+{
+    return accessPolicy_->RemoveListener(pkgName);
+}
+int32_t AudioSinkLite::SetAuthorizationResult(const std::string &requestId, bool granted)
+{
+    return accessPolicy_->SetResult(requestId, granted);
+}
+
 int32_t AudioSinkLite::InitSink(const std::string &params)
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -35,6 +52,10 @@ int32_t AudioSinkLite::InitSink(const std::string &params)
     auto controller = std::make_shared<AudioSinkController>(std::make_shared<AudioLiteCaptureSource>());
     (void)controller->SetCaptureFactory([]() {
         return std::make_shared<AudioLiteCaptureSource>();
+    });
+    auto policy = accessPolicy_;
+    (void)controller->SetMicrophoneAccessCheck([policy](const std::string &peer) {
+        return policy->IsAllowed(peer);
     });
     std::weak_ptr<AudioSinkController> weakController = controller;
     auto transport = std::make_shared<SoftbusTransport>(
@@ -72,6 +93,7 @@ int32_t AudioSinkLite::ReleaseSink()
         DHLOGI("ReleaseSink audio lite is idempotent.");
         return DAUDIO_OK;
     }
+    accessPolicy_->Reset();
     if (controller_ != nullptr) {
         int32_t ret = controller_->Close();
         if (ret != DAUDIO_OK) {

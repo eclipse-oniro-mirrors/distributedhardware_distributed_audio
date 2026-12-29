@@ -1,0 +1,112 @@
+/*
+ * Copyright (c) 2026 Huawei Device Co., Ltd.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "microphone_access_policy.h"
+#include <chrono>
+#include <utility>
+#include "daudio_sink_lite_common.h"
+namespace OHOS {
+namespace DistributedHardware {
+namespace {
+bool ValidDeviceId(const std::string &id)
+{
+    if (id.size() != 64U) { return false; }
+    for (unsigned char c : id) {
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
+            return false;
+        }
+    }
+    return true;
+}
+}
+MicrophoneAccessPolicy::MicrophoneAccessPolicy(DeviceIdResolver resolver, RequestIdGenerator generator)
+    : resolver_(std::move(resolver)), generator_(std::move(generator)) {}
+
+int32_t MicrophoneAccessPolicy::SetListener(sptr<IAccessListener> listener, int32_t timeout,
+    const std::string &pkgName)
+{
+    if (listener == nullptr || timeout < 1 || timeout > 10 || pkgName.empty() || pkgName.size() > 128U) {
+        return DAUDIO_ERR_PARAM;
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    listener_ = listener; timeout_ = timeout; pkgName_ = pkgName;
+    ++generation_; requestId_.clear(); decided_ = false; granted_ = false;
+    condition_.notify_all();
+    return DAUDIO_OK;
+}
+int32_t MicrophoneAccessPolicy::RemoveListener(const std::string &pkgName)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (pkgName.empty() || pkgName != pkgName_) { return DAUDIO_ERR_PARAM; }
+    listener_ = nullptr; pkgName_.clear(); ++generation_; requestId_.clear();
+    decided_ = false; granted_ = false; condition_.notify_all();
+    return DAUDIO_OK;
+}
+void MicrophoneAccessPolicy::Reset()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    listener_ = nullptr; pkgName_.clear(); ++generation_; requestId_.clear();
+    decided_ = false; granted_ = false; condition_.notify_all();
+}
+int32_t MicrophoneAccessPolicy::SetResult(const std::string &id, bool granted)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (id.empty() || id != requestId_ || decided_ || listener_ == nullptr) {
+        return DAUDIO_ERR_PERMISSION;
+    }
+    decided_ = true; granted_ = granted; condition_.notify_all();
+    return DAUDIO_OK;
+}
+bool MicrophoneAccessPolicy::IsAllowed(const std::string &peer)
+{
+    if (!ValidDeviceId(peer) || !resolver_ || !generator_) { return false; }
+    const std::string deviceId = resolver_(peer);
+    if (!ValidDeviceId(deviceId)) { return false; }
+    const std::string id = generator_();
+    if (id.empty() || id.size() > 128U) { return false; }
+    sptr<IAccessListener> listener;
+    std::string pkg;
+    uint64_t generation = 0;
+    int32_t timeout = 0;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (listener_ == nullptr || !requestId_.empty()) { return false; }
+        listener = listener_; pkg = pkgName_; timeout = timeout_; generation = generation_;
+        requestId_ = id; decided_ = false; granted_ = false;
+    }
+    bool notified = false;
+    try {
+        AuthDeviceInfo info {peer, "", 0};
+        listener->OnRequestHardwareAccess(id, info, DHType::AUDIO, pkg);
+        notified = true;
+    } catch (...) {
+        // An unavailable or throwing authorization endpoint never grants access.
+    }
+    bool allowed = false;
+    {
+        std::unique_lock<std::mutex> lock(mutex_);
+        if (notified) {
+            condition_.wait_for(lock, std::chrono::seconds(timeout), [this, generation]() {
+                return decided_ || generation_ != generation;
+            });
+        }
+        allowed = generation_ == generation && requestId_ == id && decided_ && granted_;
+        if (requestId_ == id) { requestId_.clear(); decided_ = false; granted_ = false; }
+    }
+    // A result cannot authorize a different device after an identity remap.
+    return allowed && resolver_(peer) == deviceId;
+}
+} // namespace DistributedHardware
+} // namespace OHOS

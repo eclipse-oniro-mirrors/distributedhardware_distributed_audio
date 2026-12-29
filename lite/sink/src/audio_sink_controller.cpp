@@ -149,6 +149,14 @@ AudioSinkController::~AudioSinkController()
     }
 }
 
+int32_t AudioSinkController::SetMicrophoneAccessCheck(MicrophoneAccessCheck check)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (closed_ || state_ != AudioSinkState::IDLE || !check) { return DAUDIO_ERR_PARAM; }
+    microphoneAccessCheck_ = std::move(check);
+    return DAUDIO_OK;
+}
+
 int32_t AudioSinkController::SetCaptureFactory(CaptureFactory factory)
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -342,6 +350,30 @@ size_t AudioSinkController::QueueSize() const
     return (queue == nullptr) ? 0U : queue->Size();
 }
 
+bool AudioSinkController::EnqueueEventLocked(const PendingEvent &event)
+{
+    constexpr size_t MAX_EVENTS = 32U;
+    constexpr size_t RESERVED_EVENTS = 8U;
+    constexpr size_t MAX_BYTES = 128U * 1024U;
+    const bool terminal = event.kind == Event::CLOSE || event.kind == Event::CAPTURE_ERROR ||
+        event.kind == Event::SEND_FAILURE || event.kind == Event::PEER_CLOSED || event.kind == Event::TRANSPORT_ERROR;
+    size_t bytes = 0;
+    for (const auto &pending : events_) {
+        if (pending.kind == event.kind && pending.fromTransport == event.fromTransport &&
+            pending.sessionId == event.sessionId && pending.dstDevId == event.dstDevId) { return true; }
+        bytes += pending.content.size() + pending.dstDevId.size();
+    }
+    const size_t incoming = event.content.size() + event.dstDevId.size();
+    if (events_.size() >= (terminal ? MAX_EVENTS : MAX_EVENTS - RESERVED_EVENTS) ||
+        incoming > MAX_BYTES || bytes > MAX_BYTES - incoming) {
+        // Never lose a stop request because the ordinary queue is saturated.
+        if (terminal) { emergencyStop_ = true; }
+        return false;
+    }
+    events_.push_back(event);
+    return true;
+}
+
 void AudioSinkController::PostEvent(Event event)
 {
     PendingEvent pending;
@@ -351,7 +383,7 @@ void AudioSinkController::PostEvent(Event event)
         if (shutdown_ || closed_) {
             return;
         }
-        events_.push_back(pending);
+        (void)EnqueueEventLocked(pending);
     }
     eventCond_.notify_all();
 }
@@ -360,7 +392,11 @@ void AudioSinkController::PostTransportEvent(Event event, const TransportEvent &
 {
     PendingEvent pending;
     pending.kind = event;
+    if ((event == Event::OPEN || event == Event::CLOSE || event == Event::CTRL_OPENED) &&
+        (transport_ == nullptr || transportEvent.sessionId == 0 ||
+        transport_->GetControlSessionId(transportEvent.dstDevId) != transportEvent.sessionId)) { return; }
     pending.fromTransport = true;
+    pending.sessionId = transportEvent.sessionId;
     pending.content = transportEvent.content;
     pending.dstDevId = transportEvent.dstDevId;
     {
@@ -368,7 +404,7 @@ void AudioSinkController::PostTransportEvent(Event event, const TransportEvent &
         if (shutdown_ || closed_) {
             return;
         }
-        events_.push_back(pending);
+        (void)EnqueueEventLocked(pending);
     }
     eventCond_.notify_all();
 }
@@ -380,13 +416,17 @@ void AudioSinkController::WorkerLoop()
         PendingEvent event;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            eventCond_.wait(lock, [this] { return shutdown_ || !events_.empty(); });
-            if (events_.empty()) {
+            eventCond_.wait(lock, [this] { return shutdown_ || emergencyStop_ || !events_.empty(); });
+            if (emergencyStop_) {
+                emergencyStop_ = false;
+                event.kind = Event::CLOSE;
+            } else if (events_.empty()) {
                 keepRunning = false;
                 continue;
+            } else {
+                event = events_.front();
+                events_.pop_front();
             }
-            event = events_.front();
-            events_.pop_front();
         }
         switch (event.kind) {
             case Event::OPEN:
@@ -420,7 +460,7 @@ void AudioSinkController::HandleCtrlOpenedEvent(const PendingEvent &event)
 {
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!event.dstDevId.empty()) {
+        if (state_ == AudioSinkState::IDLE && !event.dstDevId.empty()) {
             lastPeerDevId_ = event.dstDevId;
         }
     }
@@ -442,6 +482,13 @@ void AudioSinkController::HandleOpenEvent(const PendingEvent &event)
         return lastPeerDevId_;
     };
     if (event.fromTransport) {
+        if (transport_ == nullptr || event.sessionId == 0 ||
+            transport_->GetControlSessionId(event.dstDevId) != event.sessionId) { return; }
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (state_ != AudioSinkState::IDLE &&
+                (capturePeer_ != event.dstDevId || captureSessionId_ != event.sessionId)) { return; }
+        }
         const AudioSinkState state = GetState();
         if (state == AudioSinkState::RUNNING) {
             NotifyResult(NOTIFY_OPEN_MIC_RESULT, DAUDIO_OK, replyPeer(), event.content);
@@ -457,7 +504,7 @@ void AudioSinkController::HandleOpenEvent(const PendingEvent &event)
             const std::string task = FindJsonValue(event.content, "randomTaskCode");
             lastTaskCode_ = task.empty() ? DEFAULT_TASK_CODE : task;
         }
-        const int32_t ret = DoStart(replyPeer());
+        const int32_t ret = DoStart(event.dstDevId, event.sessionId);
         CompleteStart(ret);
         NotifyResult(NOTIFY_OPEN_MIC_RESULT, ret, replyPeer(), event.content);
         return;
@@ -471,6 +518,10 @@ void AudioSinkController::HandleCloseEvent(const PendingEvent &event)
     if (!event.fromTransport) {
         (void)DoStop(DAUDIO_OK);
         return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (capturePeer_ != event.dstDevId || captureSessionId_ != event.sessionId) { return; }
     }
     int32_t result = DAUDIO_OK;
     if (GetState() != AudioSinkState::IDLE) {
@@ -486,6 +537,11 @@ void AudioSinkController::HandleCloseEvent(const PendingEvent &event)
 
 void AudioSinkController::HandleErrorEvent(const PendingEvent &event, int32_t reason, bool notifyPeer)
 {
+    if (event.fromTransport) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (event.sessionId == 0 || captureSessionId_ != event.sessionId ||
+            capturePeer_ != event.dstDevId) { return; }
+    }
     if (event.fromTransport && !event.dstDevId.empty()) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (lastPeerDevId_.empty()) {
@@ -592,7 +648,7 @@ int32_t AudioSinkController::FinalizeStart()
     return DAUDIO_OK;
 }
 
-int32_t AudioSinkController::DoStart(const std::string &peerDevId)
+int32_t AudioSinkController::DoStart(const std::string &peerDevId, uint64_t sessionId)
 {
     std::shared_ptr<ICaptureSource> capture;
     {
@@ -606,6 +662,29 @@ int32_t AudioSinkController::DoStart(const std::string &peerDevId)
         SetStateAndNotify(AudioSinkState::IDLE, DAUDIO_ERR_PARAM);
         return DAUDIO_ERR_PARAM;
     }
+    MicrophoneAccessCheck check;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        check = microphoneAccessCheck_;
+    }
+    auto currentSession = [this, &peerDevId, &sessionId]() {
+        if (transport_ == nullptr) { return sessionId == 0; }
+        const uint64_t current = transport_->GetControlSessionId(peerDevId);
+        if (sessionId == 0) { sessionId = current; }
+        return sessionId != 0 && current == sessionId;
+    };
+    if (!currentSession()) {
+        SetStateAndNotify(AudioSinkState::IDLE, DAUDIO_ERR_PERMISSION);
+        return DAUDIO_ERR_PERMISSION;
+    }
+    bool granted = false;
+    try { granted = !peerDevId.empty() && check && check(peerDevId); } catch (...) {}
+    if (!granted || !currentSession()) {
+        LogText("[AudioSinkController] microphone authorization denied");
+        SetStateAndNotify(AudioSinkState::IDLE, DAUDIO_ERR_PERMISSION);
+        return DAUDIO_ERR_PERMISSION;
+    }
+    LogText("[AudioSinkController] microphone authorization granted");
     const int32_t transportRet = PrepareTransport(peerDevId);
     if (transportRet != DAUDIO_OK) {
         return transportRet;
@@ -618,6 +697,12 @@ int32_t AudioSinkController::DoStart(const std::string &peerDevId)
         SetStateAndNotify(AudioSinkState::IDLE, openRet);
         return openRet;
     }
+    if (!currentSession()) {
+        (void)capture->Close();
+        if (transport_ != nullptr) { (void)transport_->CloseData(); }
+        SetStateAndNotify(AudioSinkState::IDLE, DAUDIO_ERR_PERMISSION);
+        return DAUDIO_ERR_PERMISSION;
+    }
     const int32_t startRet = StartCaptureSource();
     if (startRet != DAUDIO_OK) {
         (void)capture->Close();
@@ -626,6 +711,16 @@ int32_t AudioSinkController::DoStart(const std::string &peerDevId)
         }
         SetStateAndNotify(AudioSinkState::IDLE, startRet);
         return startRet;
+    }
+    if (!currentSession()) {
+        (void)capture->Stop(); (void)capture->Close();
+        if (transport_ != nullptr) { (void)transport_->CloseData(); }
+        SetStateAndNotify(AudioSinkState::IDLE, DAUDIO_ERR_PERMISSION);
+        return DAUDIO_ERR_PERMISSION;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        capturePeer_ = peerDevId; captureSessionId_ = sessionId;
     }
     return FinalizeStart();
 }
@@ -676,6 +771,10 @@ int32_t AudioSinkController::DoStop(int32_t reason)
     int32_t result = reason;
     if (result == DAUDIO_OK) {
         result = (stopResult != DAUDIO_OK) ? stopResult : closeResult;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        capturePeer_.clear(); captureSessionId_ = 0;
     }
     SetStateAndNotify(AudioSinkState::IDLE, result);
     return result;

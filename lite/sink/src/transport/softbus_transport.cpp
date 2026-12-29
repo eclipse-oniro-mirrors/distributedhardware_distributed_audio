@@ -173,9 +173,6 @@ void OnBindCallback(int32_t socket, PeerSocketInfo info)
     if (!callbacks.onBind) {
         return;
     }
-    if (matchedSocket != socket) {
-        RecordAcceptedControlSession(matchedSocket, socket);
-    }
     std::string peerNetworkId = (info.networkId == nullptr) ? std::string() : std::string(info.networkId);
     if (peerNetworkId.empty()) {
         peerNetworkId = ResolveSessionPeer(socket);
@@ -196,8 +193,6 @@ void OnShutdownCallback(int32_t socket, ShutdownReason reason)
     InflightRelease release(callbacks.inflight);
     if (matchedSocket == socket) {
         UnregisterCallbacks(socket);
-    } else {
-        ClearAcceptedControlSession(matchedSocket);
     }
     if (callbacks.onShutdown) {
         callbacks.onShutdown(socket, static_cast<int32_t>(reason));
@@ -215,9 +210,6 @@ void OnBytesCallback(int32_t socket, const void *data, uint32_t dataLen)
     if (!callbacks.onBytes) {
         return;
     }
-    if (matchedSocket != socket) {
-        RecordAcceptedControlSession(matchedSocket, socket);
-    }
     callbacks.onBytes(socket, reinterpret_cast<const uint8_t *>(data), static_cast<size_t>(dataLen));
 }
 
@@ -231,9 +223,6 @@ void OnErrorCallback(int32_t socket, int32_t errorCode)
     InflightRelease release(callbacks.inflight);
     if (!callbacks.onError) {
         return;
-    }
-    if (matchedSocket != socket) {
-        RecordAcceptedControlSession(matchedSocket, socket);
     }
     callbacks.onError(socket, errorCode);
 }
@@ -881,6 +870,9 @@ int32_t SoftbusTransport::Close()
         controlSocket = controlSocket_;
         dataSocket = dataSocket_;
         controlSocket_ = -1;
+        acceptedControlSocket_ = -1;
+        controlSessionId_ = 0;
+        controlPeerDevId_.clear();
         dataSocket_ = -1;
         dataPeerDevId_.clear();
     }
@@ -906,35 +898,32 @@ int32_t SoftbusTransport::Close()
     return TRANSPORT_OK;
 }
 
+uint64_t SoftbusTransport::GetControlSessionId(const std::string &peer) const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return !closing_ && !peer.empty() && peer == controlPeerDevId_ ? controlSessionId_ : 0;
+}
+
 void SoftbusTransport::HandleControlBind(int32_t socket, const std::string &peerNetworkId)
 {
-    std::string peer = peerNetworkId;
-    if (peer.empty()) {
-        peer = ResolveSessionPeer(socket);
-    }
+    const std::string peer = peerNetworkId.empty() ? ResolveSessionPeer(socket) : peerNetworkId;
+    TransportEvent event;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (socket <= 0) {
-            return;
-        }
-        // lite dsoftbus may deliver the accepted sessionId, not the listen fd.
-        // Keep both so the controller can send NOTIFY_OPEN_CTRL_RESULT(5) on bind
-        // instead of waiting for the first OPEN_MIC payload.
-        if (controlSocket_ >= 0 && socket != controlSocket_) {
+        if (closing_ || socket <= 0 || peer.empty() || controlSocket_ < 0) { return; }
+        if (acceptedControlSocket_ >= 0) {
+            // A second connection must never replace the current session owner.
+            if (acceptedControlSocket_ != socket || controlPeerDevId_ != peer) { return; }
+        } else {
+            if (nextControlSessionId_ == UINT64_MAX) { return; }
+            acceptedControlSocket_ = socket;
+            controlPeerDevId_ = peer;
+            controlSessionId_ = ++nextControlSessionId_;
             RecordAcceptedControlSession(controlSocket_, socket);
         }
-        if (peer.empty()) {
-            peer = controlPeerDevId_;
-        }
-        controlPeerDevId_ = peer;
+        event.sessionId = controlSessionId_;
     }
-    TransportEvent event;
-    event.type = EV_CTRL_OPENED;
-    event.dstDevId = peer;
-    event.content = "{\"result\":0}";
-    (void)std::fprintf(stderr,
-        "[SoftbusTransport] control bind, socket=%d peerNetidLen=%zu\n",
-        socket, peer.size());
+    event.type = EV_CTRL_OPENED; event.dstDevId = peer; event.content = "{\"result\":0}";
     Emit(event);
 }
 
@@ -965,104 +954,57 @@ bool SoftbusTransport::MapControlToEvent(uint32_t messageType, TransportEvent &e
 
 void SoftbusTransport::HandleControlBytes(int32_t socket, const uint8_t *data, size_t len)
 {
-    bool needPeer = false;
+    bool needsBind = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (socket <= 0) {
-            return;
-        }
-        // Dispatch runs through this control listener's onBytes callback, so
-        // either the listen fd or its accepted sessionId is valid here.
-        if (controlSocket_ >= 0 && socket != controlSocket_) {
-            RecordAcceptedControlSession(controlSocket_, socket);
-        }
-        needPeer = controlPeerDevId_.empty();
+        needsBind = acceptedControlSocket_ < 0;
     }
-    const std::string resolvedPeer = needPeer ? ResolveSessionPeer(socket) : std::string();
-
-    ControlMessage message;
-    if (!ParseControlMessage(data, len, message)) {
-        Emit(MakeSimpleEvent(EV_ERROR, TRANSPORT_ERR_PARAM));
-        return;
-    }
-
-    std::string peer;
-    bool emitCtrlOpened = false;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (controlPeerDevId_.empty() && !resolvedPeer.empty()) {
-            controlPeerDevId_ = resolvedPeer;
-            emitCtrlOpened = true;
-        }
-        peer = controlPeerDevId_;
-    }
-    if (emitCtrlOpened) {
-        EmitPeerResolvedCtrlOpened(peer, socket);
-    }
-
+    if (needsBind) { HandleControlBind(socket, ResolveSessionPeer(socket)); }
     TransportEvent event;
-    if (!MapControlToEvent(message.type, event)) {
-        return;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (closing_ || acceptedControlSocket_ != socket || controlPeerDevId_.empty() ||
+            controlSessionId_ == 0) { return; }
+        event.sessionId = controlSessionId_; event.dstDevId = controlPeerDevId_;
     }
-    event.msgType = message.type;
-    event.content = message.content;
-    // The inbound dstDevId is the local networkId carried by the sender; use the
-    // solidified accepted-session peer for replies whenever it is known.
-    event.dstDevId = peer.empty() ? message.dstDevId : peer;
+    ControlMessage message;
+    if (!ParseControlMessage(data, len, message) || !MapControlToEvent(message.type, event)) { return; }
+    // Never fall back to message.dstDevId as the source's identity.
+    event.msgType = message.type; event.content = std::move(message.content);
     Emit(event);
 }
 
 void SoftbusTransport::HandleShutdown(int32_t socket, int32_t reason)
 {
+    TransportEvent event;
     bool matched = false;
-    bool control = false;
-    bool closing = false;
+    bool reopen = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        closing = closing_;
-        if (socket == controlSocket_) {
-            controlSocket_ = -1;
-            control = true;
-            matched = true;
-        } else if (socket == dataSocket_) {
-            dataSocket_ = -1;
-            matched = true;
-        }
+        event.sessionId = controlSessionId_; event.dstDevId = controlPeerDevId_;
+        if (socket == controlSocket_ || socket == acceptedControlSocket_) {
+            if (controlSocket_ >= 0) { ClearAcceptedControlSession(controlSocket_); }
+            if (socket == controlSocket_) { controlSocket_ = -1; reopen = !closing_; }
+            acceptedControlSocket_ = -1; controlSessionId_ = 0; controlPeerDevId_.clear(); matched = true;
+        } else if (socket == dataSocket_) { dataSocket_ = -1; matched = true; }
     }
-    if (!matched || reason == TRANSPORT_SHUTDOWN_REASON_LOCAL) {
-        return;
-    }
-    (void)std::fprintf(stderr,
-        "[SoftbusTransport] socket shutdown, control=%d reason=%d, controlReopen=%d\n",
-        control ? 1 : 0, reason, (control && !closing) ? 1 : 0);
-    Emit(MakeSimpleEvent(EV_PEER_CLOSED, reason));
-    if (control && !closing) {
-        RequestControlReopen();
-    }
+    if (!matched || reason == TRANSPORT_SHUTDOWN_REASON_LOCAL) { return; }
+    event.type = EV_PEER_CLOSED; event.errorCode = reason; Emit(event);
+    if (reopen) { RequestControlReopen(); }
 }
 
 void SoftbusTransport::HandleError(int32_t socket, int32_t errorCode)
 {
-    bool control = false;
-    bool closing = false;
+    // Only a registered current channel can affect capture. Closing a channel
+    // unregisters its dispatch entry before releasing its ownership state.
+    bool current = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!IsOpenSocketLocked(socket)) {
-            return;
-        }
-        closing = closing_;
-        if (socket == controlSocket_) {
-            control = true;
-            controlSocket_ = -1;
-        }
+        current = socket == controlSocket_ || socket == acceptedControlSocket_ || socket == dataSocket_;
     }
-    (void)std::fprintf(stderr,
-        "[SoftbusTransport] socket error, control=%d ret=%d, controlReopen=%d\n",
-        control ? 1 : 0, errorCode, (control && !closing) ? 1 : 0);
-    Emit(MakeSimpleEvent(EV_ERROR, errorCode));
-    if (control && !closing) {
-        RequestControlReopen();
-    }
+    if (!current) { return; }
+    socket_->Shutdown(socket);
+    HandleShutdown(socket, errorCode == TRANSPORT_SHUTDOWN_REASON_LOCAL ? -1 : errorCode);
 }
 
 void SoftbusTransport::Emit(const TransportEvent &event)
@@ -1073,7 +1015,12 @@ void SoftbusTransport::Emit(const TransportEvent &event)
         callback = callback_;
     }
     if (callback) {
-        callback(event);
+        TransportEvent tagged = event;
+        if (tagged.sessionId == 0) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            tagged.sessionId = controlSessionId_; tagged.dstDevId = controlPeerDevId_;
+        }
+        callback(tagged);
     }
 }
 

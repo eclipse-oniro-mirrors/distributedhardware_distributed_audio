@@ -91,6 +91,7 @@ public:
     // OPEN_MIC/CLOSE_MIC cycles (SR-6 lifecycle requirement).
     virtual int32_t CloseData() = 0;
     virtual int32_t Close() = 0;
+    virtual uint64_t GetControlSessionId(const std::string &peer) const { (void)peer; return 0; }
 };
 
 class SoftbusTransport : public ITransport {
@@ -110,6 +111,7 @@ public:
         int64_t ptsUs, uint32_t seq) override;
     int32_t CloseData() override;
     int32_t Close() override;
+    uint64_t GetControlSessionId(const std::string &peer) const override;
 
     void SetExpectedNetworkId(const std::string &networkId);
     bool IsControlOpen() const;
@@ -152,6 +154,9 @@ private:
     std::shared_ptr<ITransportSocket> socket_;
     mutable std::mutex mutex_;
     int32_t controlSocket_ = -1;
+    int32_t acceptedControlSocket_ = -1;
+    uint64_t controlSessionId_ = 0;
+    uint64_t nextControlSessionId_ = 0;
     int32_t dataSocket_ = -1;
     // Stable owner for SocketInfo.name; lite dsoftbus may keep the pointer for
     // the lifetime of the session server registration.

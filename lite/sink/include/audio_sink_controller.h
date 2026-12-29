@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "daudio_sink_lite_common.h"
+#include "microphone_access_policy.h"
 
 namespace OHOS {
 namespace DistributedHardware {
@@ -72,6 +73,7 @@ public:
     // SR-5 ICaptureSource contract, while SR-6 supports repeated open/close).
     int32_t SetCaptureFactory(CaptureFactory factory);
     int32_t SetTransport(std::shared_ptr<ITransport> transport);
+    int32_t SetMicrophoneAccessCheck(MicrophoneAccessCheck check);
     int32_t OpenControl();
     void OnTransportEvent(const TransportEvent &event);
 
@@ -108,14 +110,16 @@ private:
     struct PendingEvent {
         Event kind = Event::NONE;
         bool fromTransport = false;
+        uint64_t sessionId = 0;
         std::string content;
         std::string dstDevId;
     };
 
+    bool EnqueueEventLocked(const PendingEvent &event);
     void PostEvent(Event event);
     void PostTransportEvent(Event event, const TransportEvent &transportEvent);
     void WorkerLoop();
-    int32_t DoStart(const std::string &peerDevId);
+    int32_t DoStart(const std::string &peerDevId, uint64_t sessionId = 0);
     int32_t DoStop(int32_t reason);
     void CaptureLoop();
     void SenderLoop();
@@ -140,11 +144,15 @@ private:
 
     std::shared_ptr<ICaptureSource> capture_;
     CaptureFactory captureFactory_;
+    MicrophoneAccessCheck microphoneAccessCheck_;
     std::shared_ptr<ITransport> transport_;
     std::shared_ptr<BoundedFrameQueue> queue_;
     CaptureFormat format_;
     std::string lastPeerDevId_;
     std::string lastTaskCode_;
+    std::string capturePeer_;
+    uint64_t captureSessionId_ = 0;
+    bool emergencyStop_ = false;
 
     mutable std::mutex mutex_;
     std::condition_variable eventCond_;

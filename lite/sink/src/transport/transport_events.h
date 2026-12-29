@@ -58,6 +58,7 @@ enum TransportEventType : int32_t {
 
 struct TransportEvent {
     TransportEventType type = EV_ERROR;
+    uint64_t sessionId = 0;
     uint32_t msgType = 0U;
     std::string content;
     std::string dstDevId;

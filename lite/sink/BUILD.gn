@@ -38,6 +38,7 @@ shared_library("distributed_audio_sink_sdk") {
   sources = [
     "src/audio_sink_controller.cpp",
     "src/capture_adapter.cpp",
+    "src/microphone_access_policy.cpp",
     "src/daudio_sink_lite_entry.cpp",
   ]
 
