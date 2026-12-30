@@ -23,6 +23,9 @@
 #include "microphone_access_policy.h"
 #include "softbus_transport.h"
 #include "socket.h"
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include "wire_encoder.h"
 using namespace OHOS;
 using namespace OHOS::DistributedHardware;
@@ -91,6 +94,62 @@ int32_t SendStream(int32_t,const StreamData *,const StreamData *,const StreamFra
 int main()
 {
     try {
+        Require(geteuid()==0,"administrator policy tests require root in an isolated host test environment");
+        char name[]="/tmp/daudio-mic-policy-XXXXXX";
+        Require(mkdtemp(name)!=nullptr,"temporary policy root");
+        const std::string parent=name;
+        const std::string directory=parent+"/grants";
+        auto grants=std::make_shared<MicrophoneGrantStore>(directory);
+        const std::string udid(64,'c');
+        Require(!grants->Consume(udid),"missing grant allowed capture");
+        Require(!grants->Grant("../invalid",60,1),"invalid device grant accepted");
+        Require(!grants->Grant(udid,301,1) && !grants->Grant(udid,60,17),"unbounded grant accepted");
+        Require(grants->Grant(udid,60,3),"administrator grant failed");
+        auto localPolicy=std::make_shared<MicrophoneAccessPolicy>([](const std::string &peer) {
+            return peer==PEER ? std::string(64,'c') : std::string();
+        },[] {return "unused-for-local-policy";},grants);
+        Require(!localPolicy->IsAllowed(OTHER),"unresolved identity consumed grant");
+        Require(localPolicy->IsAllowed(PEER) && localPolicy->IsAllowed(PEER) && localPolicy->IsAllowed(PEER),
+            "local administrator policy did not authorize the correct device");
+        Require(!localPolicy->IsAllowed(PEER),"exhausted grant reused");
+        Require(grants->Grant(udid,60,1),"grant before file mode check");
+        Require(chmod((directory+"/"+udid).c_str(),0644)==0,"change grant mode");
+        Require(!grants->Consume(udid),"insecure grant permissions accepted");
+        Require(chmod((directory+"/"+udid).c_str(),0600)==0,"restore grant mode");
+        Require(grants->Consume(udid),"valid grant rejected");
+        Require(grants->Grant(udid,1,1),"expiring grant");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+        Require(!grants->Consume(udid),"expired grant accepted");
+        Require(grants->Revoke(udid),"revoke expired grant");
+        Require(symlink(".lock",(directory+"/"+udid).c_str())==0,"symlink fixture");
+        Require(!grants->Consume(udid),"symlink grant accepted");
+        Require(grants->Revoke(udid),"remove symlink fixture");
+        Require(grants->Grant(udid,60,1),"single-use concurrent grant");
+        std::atomic<int> accepted{0};std::vector<std::thread> consumers;
+        for(int n=0;n<16;++n) consumers.emplace_back([&] {if(grants->Consume(udid))++accepted;});
+        for(auto &consumer:consumers)consumer.join();
+        Require(accepted==1,"single-use grant consumed more than once");
+        pid_t child=fork();Require(child>=0,"non-root test fork");
+        if(child==0) {
+            if(setgid(65534)!=0 || setuid(65534)!=0)_exit(2);
+            _exit(!grants->Grant(udid,60,1) && !grants->Consume(udid) ? 0 : 1);
+        }
+        int childStatus=0;Require(waitpid(child,&childStatus,0)==child,"wait for non-root test");
+        Require(WIFEXITED(childStatus) && WEXITSTATUS(childStatus)==0,"non-root authorization accepted");
+        // Exercise the real administrator backend through the production
+        // controller, with no listener and no automatically granting callback.
+        auto localCounts=std::make_shared<Counts>();
+        {
+            AudioSinkController local(std::make_shared<Capture>(localCounts));
+            local.SetCaptureFactory([localCounts] {return std::make_shared<Capture>(localCounts);});
+            local.SetMicrophoneAccessCheck([localPolicy](const std::string &peer) {return localPolicy->IsAllowed(peer);});
+            Require(local.Start(PEER)==DAUDIO_ERR_PERMISSION && localCounts->opens==0,"ungranted hardware access");
+            Require(grants->Grant(udid,60,3),"three-use administrator grant");
+            for(int round=0;round<3;++round)Require(local.Start(PEER)==0 && local.Stop()==0,"administrator-authorized start/stop");
+            Require(local.Start(PEER)==DAUDIO_ERR_PERMISSION && localCounts->opens==3,"grant exhausted at controller");
+        }
+        unlink((directory+"/.lock").c_str());rmdir(directory.c_str());rmdir(parent.c_str());
+        std::cout<<"PASS: real local-admin grant/consume/revoke/expiry/mode/symlink/concurrency/non-root and three authorized controller cycles\n";
         auto policy=Policy();
         Require(!policy->IsAllowed(PEER),"missing listener allowed access");
         Require(!policy->IsAllowed(OTHER),"unknown identity allowed access");

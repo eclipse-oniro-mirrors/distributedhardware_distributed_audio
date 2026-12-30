@@ -39,6 +39,7 @@ shared_library("distributed_audio_sink_sdk") {
     "src/audio_sink_controller.cpp",
     "src/capture_adapter.cpp",
     "src/microphone_access_policy.cpp",
+    "src/microphone_grant_store.cpp",
     "src/daudio_sink_lite_entry.cpp",
   ]
 
@@ -69,4 +70,11 @@ shared_library("distributed_audio_sink_sdk") {
     "-fPIC",
     "-lpthread",
   ]
+}
+
+executable("daudio_mic_accessctl") {
+  sources = [ "tools/microphone_accessctl.cpp", "src/microphone_grant_store.cpp" ]
+  include_dirs = [ "include" ]
+  configs -= [ "//build/lite/config:language_cpp" ]
+  cflags_cc = [ "-std=c++17" ]
 }

@@ -20,6 +20,7 @@
 #include <mutex>
 #include <string>
 #include "iaccess_listener.h"
+#include "microphone_grant_store.h"
 namespace OHOS {
 namespace DistributedHardware {
 using MicrophoneAccessCheck = std::function<bool(const std::string &)>;
@@ -29,13 +30,15 @@ class MicrophoneAccessPolicy final {
 public:
     using DeviceIdResolver = std::function<std::string(const std::string &)>;
     using RequestIdGenerator = std::function<std::string()>;
-    MicrophoneAccessPolicy(DeviceIdResolver resolver, RequestIdGenerator generator);
+    MicrophoneAccessPolicy(DeviceIdResolver resolver, RequestIdGenerator generator,
+        std::shared_ptr<MicrophoneGrantStore> grants = std::make_shared<MicrophoneGrantStore>());
     int32_t SetListener(sptr<IAccessListener> listener, int32_t timeout, const std::string &pkgName);
     int32_t RemoveListener(const std::string &pkgName);
     int32_t SetResult(const std::string &requestId, bool granted);
     bool IsAllowed(const std::string &peerNetworkId);
     void Reset();
 private:
+    std::shared_ptr<MicrophoneGrantStore> grants_;
     DeviceIdResolver resolver_;
     RequestIdGenerator generator_;
     std::mutex mutex_;

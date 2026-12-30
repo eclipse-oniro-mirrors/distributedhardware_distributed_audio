@@ -1,44 +1,74 @@
 # Lite microphone access control
 
-`OPEN_MIC` is a request, not an authorization. Capture is denied by default.
-The Sink resolves the peer from the live SoftBus control session and resolves
-its device identity through the framework utility. JSON fields, pairing alone,
-and a nonempty NetworkId cannot grant microphone access.
+The complete default authorization path is provided by this repository. It does
+not require an external framework listener, UI service, SoftBus patch, or changes
+to multimedia_audio_lite. No device is approved automatically.
+Pairing establishes peer identity; it does not authorize microphone capture.
 
-The trusted local product/framework integration must register an
-`IAccessListener` through `SetAccessListener(listener, timeout, package)` before
-capture. The supported timeout is 1–10 seconds. The listener receives a new
-request ID, the peer, and `DHType::AUDIO`; it must obtain the product's microphone
-access decision and return it through `SetAuthorizationResult(requestId, granted)`.
-Only an outstanding matching request accepts one result. Missing listeners,
-identity failures, denial, exceptions, timeout and disconnected/replaced sessions
-deny capture. No development allowlist or automatic approval is provided.
+## Local administrator authorization
 
-The Lite framework's `sptr` compatibility implementation is non-owning: the local
-integration must retain the listener for the full registration and callback
-lifetime. Remove it before destroying it. Listener removal invalidates pending
-requests; use `StopDistributedHardware` to stop an already authorized capture.
-Results are consumed per start request, not cached as persistent device grants.
+Build `lite/sink:distributed_audio_sink_sdk` and `lite/sink:daudio_mic_accessctl`.
+On L1, a local root administrator explicitly grants microphone start attempts:
 
-The registration/result methods are in-process framework interfaces, not network
-commands. Any future IPC bridge must authenticate and authorize its local caller.
-`RegisterPrivacyResources` alone is not a grant. A product without a trusted
-listener will reject recording; this intentional compatibility change must be
-integrated before deployment. The library does not implement a grant UI/service.
+```sh
+daudio_mic_accessctl grant <L2-device-UDID> 60 1
+daudio_mic_accessctl revoke <L2-device-UDID>
+```
 
-Only the current control session may open or close its capture. Reconnecting
-creates a new generation; late decisions cannot authorize that new session.
-Control events are bounded by entry count and bytes, with duplicate coalescing,
-reserved terminal capacity, and an allocation-free stop fallback on saturation.
+The numeric arguments are the validity window in seconds (1–300) and the maximum
+number of start attempts (1–16). Confirm the stable device UDID from trusted
+device information; it is not the HDC serial number or an ID supplied in a control
+message. Grants are specific to this microphone resource and one device, not
+wildcards or application-wide permission grants.
 
-Host regression (Linux, GCC with C++17):
+The store lives at `/dev/daudio-mic-grants` in RAM. Its parent must be root-owned
+and not group/world-writable; the grant directory must be root-owned mode 0700,
+and regular, single-link grant files must be root-owned mode 0600. Symlinks and
+invalid records fail closed. The library and CLI serialize updates using a
+nonblocking file lock and atomically replace records. Each grant is consumed
+before capture, including an attempt whose later hardware setup fails.
+Expiry prevents new starts; it does not stop a recording already authorized.
+Revocation cancels unused attempts. Use the normal stop control for an active
+recording. Grants expire, are exhausted by consumption, and disappear on reboot.
+Root is the local permission authority; ordinary apps and network packets cannot
+create or renew grants. The current L1 framework runs with UID 0. Other products
+must review the local authority model rather than relax these checks.
+
+The Sink obtains the peer from the live SoftBus session, resolves its stable
+identity via the framework utility, checks/consumes the corresponding grant, and
+revalidates the session before hardware start. JSON device IDs and pairing alone
+are not grants. The same HAP can test denial with no grant, then positive capture
+after an explicit local grant, with networking otherwise unchanged.
+
+## Optional framework authorization callback
+
+Products may instead register a trusted in-process `IAccessListener` through
+`SetAccessListener(listener, timeout, package)` (timeout 1–10 seconds), and provide
+one result via `SetAuthorizationResult(requestId, granted)`. If registered, this
+provider takes precedence: a rejection/error/timeout never falls back to local
+grants. Decisions are bound to outstanding locally generated requests, real peer
+identity, and the live session. Late, duplicate, or mismatched results fail.
+The Lite `sptr` shim is non-owning; the caller must retain its listener until it
+has been removed and all callbacks finish. A future IPC bridge must authorize
+its local caller. `RegisterPrivacyResources` by itself grants no microphone use.
+
+## Session and queue isolation
+
+Only the current control session can open/close its capture. Reconnect creates a
+new generation. Control events are bounded by count and bytes, coalesced, and
+reserve terminal-event capacity with an allocation-free stop fallback.
+
+## Tests
+
+Run the host regression in an isolated Linux root test environment:
 
 ```sh
 DH_FWK_ROOT=/path/to/distributed_hardware_fwk sh lite/sink/test/host/run.sh
 ```
 
-The test executes the production policy/controller/transport/parser. Hardware
-capture and the underlying SoftBus C API are replaced. It verifies denial before
-hardware access, explicit grants, three start/stop cycles, session isolation,
-late-grant rejection, and queue bounds. It does not prove physical SR-6/SR-7,
-audio content, a product authorization UI, or the SoftBus authentication layer.
+The test uses the real grant store and production policy/controller/transport/
+parser, including explicit administrator grants with no listener, denial before
+hardware access, expiry, exhaustion, revocation, non-root rejection, permissions,
+symlinks, concurrent consumption, and three authorized start/stop cycles. Only
+the capture hardware and underlying SoftBus C APIs are substituted. It does not
+prove physical SR-6/SR-7, audio quality, or the SoftBus authentication layer.

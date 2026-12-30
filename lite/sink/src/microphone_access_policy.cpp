@@ -14,6 +14,7 @@
  */
 
 #include "microphone_access_policy.h"
+#include "microphone_grant_store.h"
 #include <chrono>
 #include <utility>
 #include "daudio_sink_lite_common.h"
@@ -31,8 +32,9 @@ bool ValidDeviceId(const std::string &id)
     return true;
 }
 }
-MicrophoneAccessPolicy::MicrophoneAccessPolicy(DeviceIdResolver resolver, RequestIdGenerator generator)
-    : resolver_(std::move(resolver)), generator_(std::move(generator)) {}
+MicrophoneAccessPolicy::MicrophoneAccessPolicy(DeviceIdResolver resolver, RequestIdGenerator generator,
+    std::shared_ptr<MicrophoneGrantStore> grants)
+    : grants_(std::move(grants)), resolver_(std::move(resolver)), generator_(std::move(generator)) {}
 
 int32_t MicrophoneAccessPolicy::SetListener(sptr<IAccessListener> listener, int32_t timeout,
     const std::string &pkgName)
@@ -74,6 +76,18 @@ bool MicrophoneAccessPolicy::IsAllowed(const std::string &peer)
     if (!ValidDeviceId(peer) || !resolver_ || !generator_) { return false; }
     const std::string deviceId = resolver_(peer);
     if (!ValidDeviceId(deviceId)) { return false; }
+    uint64_t localGeneration = 0;
+    bool localPolicy = false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        localPolicy = listener_ == nullptr; localGeneration = generation_;
+    }
+    if (localPolicy) {
+        const bool granted = grants_ != nullptr && grants_->Consume(deviceId);
+        const bool sameDevice = granted && resolver_(peer) == deviceId;
+        std::lock_guard<std::mutex> lock(mutex_);
+        return sameDevice && listener_ == nullptr && generation_ == localGeneration;
+    }
     const std::string id = generator_();
     if (id.empty() || id.size() > 128U) { return false; }
     sptr<IAccessListener> listener;
