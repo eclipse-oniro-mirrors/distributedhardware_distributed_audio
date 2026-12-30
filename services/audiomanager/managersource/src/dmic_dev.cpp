@@ -505,6 +505,7 @@ void DMicDev::ReleaseAvsync()
 int32_t DMicDev::Release()
 {
     DHLOGI("Release mic device.");
+    MmapStop();
     if (ashmem_ != nullptr) {
         ashmem_->UnmapAshmem();
         ashmem_->CloseAshmem();
@@ -759,6 +760,10 @@ int32_t DMicDev::MmapStart()
     std::lock_guard<std::mutex> lock(writeAshmemMutex_);
     frameIndex_ = 0;
     startTime_ = 0;
+    isEnqueueRunning_.store(false);
+    if (enqueueDataThread_.joinable()) {
+        enqueueDataThread_.join();
+    }
     isEnqueueRunning_.store(true);
     enqueueDataThread_ = std::thread([ptr = shared_from_this()]() {
         if (!ptr) {

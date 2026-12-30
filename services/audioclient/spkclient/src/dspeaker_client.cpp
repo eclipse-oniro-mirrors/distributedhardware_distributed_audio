@@ -238,6 +238,12 @@ int32_t DSpeakerClient::Release()
         return ERR_DH_AUDIO_SA_STATUS_ERR;
     }
     bool isSucess = true;
+    if (audioParam_.renderOpts.renderFlags != MMAP_MODE) {
+        isRenderReady_.store(false);
+        if (renderDataThread_.joinable()) {
+            renderDataThread_.join();
+        }
+    }
     if (speakerTrans_ != nullptr) {
         if (speakerTrans_->Stop() != DH_SUCCESS) {
             DHLOGE("Speaker trans stop failed.");
@@ -284,6 +290,10 @@ int32_t DSpeakerClient::StartRender()
         return ERR_DH_AUDIO_CLIENT_RENDER_STARTUP_FAILURE;
     }
     if (audioParam_.renderOpts.renderFlags != MMAP_MODE) {
+        isRenderReady_.store(false);
+        if (renderDataThread_.joinable()) {
+            renderDataThread_.join();
+        }
         isRenderReady_.store(true);
         renderDataThread_ = std::thread([this]() { this->PlayThreadRunning(); });
     }
@@ -652,8 +662,6 @@ void DSpeakerClient::Pause()
         audioRenderer_->Flush();
         audioRenderer_->Pause();
     }
-    clientStatus_.store(AudioStatus::STATUS_START);
-    isRenderReady_.store(true);
 }
 
 void DSpeakerClient::ReStart()
