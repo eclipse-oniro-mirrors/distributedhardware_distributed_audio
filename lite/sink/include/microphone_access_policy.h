@@ -32,6 +32,8 @@ public:
     using RequestIdGenerator = std::function<std::string()>;
     MicrophoneAccessPolicy(DeviceIdResolver resolver, RequestIdGenerator generator,
         std::shared_ptr<MicrophoneGrantStore> grants = std::make_shared<MicrophoneGrantStore>());
+    MicrophoneAccessPolicy(const MicrophoneAccessPolicy &) = delete;
+    MicrophoneAccessPolicy &operator=(const MicrophoneAccessPolicy &) = delete;
     int32_t SetListener(sptr<IAccessListener> listener, int32_t timeout, const std::string &pkgName);
     int32_t RemoveListener(const std::string &pkgName);
     int32_t SetResult(const std::string &requestId, bool granted);
