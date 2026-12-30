@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "daudio_sink_lite_common.h"
+#include "microphone_access_policy.h"
 
 namespace OHOS {
 namespace DistributedHardware {
@@ -36,12 +37,7 @@ struct AudioFrame;
 class ITransport;
 struct TransportEvent;
 
-enum class AudioSinkState : int32_t {
-    IDLE = 0,
-    OPENING = 1,
-    RUNNING = 2,
-    CLOSING = 3
-};
+enum class AudioSinkState : int32_t { IDLE = 0, OPENING = 1, RUNNING = 2, CLOSING = 3 };
 
 /*
  * Audio sink controller: single owner of the IDLE/OPENING/RUNNING/CLOSING
@@ -59,9 +55,9 @@ enum class AudioSinkState : int32_t {
  * full queue/sender pipeline with drain-on-stop.
  */
 class AudioSinkController final {
-public:
-    explicit AudioSinkController(std::shared_ptr<ICaptureSource> capture,
-        const CaptureFormat &format = CaptureFormat());
+  public:
+    explicit AudioSinkController(
+        std::shared_ptr<ICaptureSource> capture, const CaptureFormat &format = CaptureFormat());
     ~AudioSinkController();
     AudioSinkController(const AudioSinkController &) = delete;
     AudioSinkController &operator=(const AudioSinkController &) = delete;
@@ -72,6 +68,7 @@ public:
     // SR-5 ICaptureSource contract, while SR-6 supports repeated open/close).
     int32_t SetCaptureFactory(CaptureFactory factory);
     int32_t SetTransport(std::shared_ptr<ITransport> transport);
+    int32_t SetMicrophoneAccessCheck(MicrophoneAccessCheck check);
     int32_t OpenControl();
     void OnTransportEvent(const TransportEvent &event);
 
@@ -93,7 +90,7 @@ public:
     uint64_t QueueDropCount() const;
     size_t QueueSize() const;
 
-private:
+  private:
     enum class Event : int32_t {
         NONE = 0,
         OPEN = 1,
@@ -108,15 +105,21 @@ private:
     struct PendingEvent {
         Event kind = Event::NONE;
         bool fromTransport = false;
+        uint64_t sessionId = 0;
         std::string content;
         std::string dstDevId;
     };
 
+    bool EnqueueEventLocked(const PendingEvent &event);
     void PostEvent(Event event);
     void PostTransportEvent(Event event, const TransportEvent &transportEvent);
     void WorkerLoop();
-    int32_t DoStart(const std::string &peerDevId);
+    int32_t DoStart(const std::string &peerDevId, uint64_t sessionId = 0);
     int32_t DoStop(int32_t reason);
+    bool CheckMicrophoneAccess(const std::string &peerDevId, uint64_t &sessionId);
+    void StopSender();
+    int32_t StartAuthorizedCapture(
+        const std::string &peerDevId, uint64_t sessionId, const std::shared_ptr<ICaptureSource> &capture);
     void CaptureLoop();
     void SenderLoop();
     void HandleCtrlOpenedEvent(const PendingEvent &event);
@@ -125,8 +128,7 @@ private:
     void HandleErrorEvent(const PendingEvent &event, int32_t reason, bool notifyPeer);
     void CompleteStart(int32_t result);
     void SetStateAndNotify(AudioSinkState state, int32_t result);
-    void NotifyResult(uint32_t type, int32_t result, const std::string &dstDevId,
-        const std::string &content);
+    void NotifyResult(uint32_t type, int32_t result, const std::string &dstDevId, const std::string &content);
     void NotifyMicClosed(int32_t reason);
     int32_t PrepareTransport(const std::string &peerDevId);
     int32_t OpenCaptureSource();
@@ -140,11 +142,15 @@ private:
 
     std::shared_ptr<ICaptureSource> capture_;
     CaptureFactory captureFactory_;
+    MicrophoneAccessCheck microphoneAccessCheck_;
     std::shared_ptr<ITransport> transport_;
     std::shared_ptr<BoundedFrameQueue> queue_;
     CaptureFormat format_;
     std::string lastPeerDevId_;
     std::string lastTaskCode_;
+    std::string capturePeer_;
+    uint64_t captureSessionId_ = 0;
+    bool emergencyStop_ = false;
 
     mutable std::mutex mutex_;
     std::condition_variable eventCond_;

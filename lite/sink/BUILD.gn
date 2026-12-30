@@ -28,7 +28,7 @@ shared_library("distributed_audio_sink_sdk") {
     "src/queue",
     "src/transport",
     "${_dhfwk_path}/lite/common/utils/include",
-    "${_dhfwk_path}/lite/common/utils/include",
+    "//foundation/distributedhardware/device_manager/lite/interfaces/include",
     "${_dhfwk_path}/lite/utils/include",
     "${_dhfwk_path}/lite/common/log/include",
     "//base/hiviewdfx/hilog_lite/interfaces/native/innerkits",
@@ -38,6 +38,8 @@ shared_library("distributed_audio_sink_sdk") {
   sources = [
     "src/audio_sink_controller.cpp",
     "src/capture_adapter.cpp",
+    "src/microphone_access_policy.cpp",
+    "src/microphone_grant_store.cpp",
     "src/daudio_sink_lite_entry.cpp",
   ]
 
@@ -48,6 +50,7 @@ shared_library("distributed_audio_sink_sdk") {
     "src/queue:bounded_frame_queue",
     "src/transport:softbus_transport",
     "${_dhfwk_path}/lite/utils:distributedhardwareutils",
+    "//foundation/distributedhardware/device_manager/lite/interfaces:devicemanagersdk",
   ]
 
   defines = [
@@ -68,4 +71,11 @@ shared_library("distributed_audio_sink_sdk") {
     "-fPIC",
     "-lpthread",
   ]
+}
+
+executable("daudio_mic_accessctl") {
+  sources = [ "tools/microphone_accessctl.cpp", "src/microphone_grant_store.cpp" ]
+  include_dirs = [ "include" ]
+  configs -= [ "//build/lite/config:language_cpp" ]
+  cflags_cc = [ "-std=c++17" ]
 }

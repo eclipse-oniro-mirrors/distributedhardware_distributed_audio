@@ -29,6 +29,7 @@ constexpr int32_t DAUDIO_ERR_CAPTURE = -4;
 constexpr int32_t DAUDIO_ERR_TIMEOUT = -5;
 constexpr int32_t DAUDIO_ERR_CHANNEL = -6;
 constexpr int32_t DAUDIO_ERR_QUEUE_FULL = -7;
+constexpr int32_t DAUDIO_ERR_PERMISSION = -8;
 
 constexpr int32_t DEFAULT_SAMPLE_RATE = 48000;
 constexpr int32_t DEFAULT_CHANNELS = 2;
@@ -59,7 +60,7 @@ inline size_t ComputeFrameBytes(const CaptureFormat &format)
 }
 
 class ICaptureSource {
-public:
+  public:
     virtual ~ICaptureSource() = default;
 
     // Opens the capture device and remembers the stream format.

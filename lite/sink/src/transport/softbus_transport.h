@@ -54,15 +54,14 @@ struct SocketCallbacks {
 };
 
 class ITransportSocket {
-public:
+  public:
     virtual ~ITransportSocket() = default;
 
     virtual int32_t Create(const SocketParams &params) = 0;
     virtual int32_t Listen(int32_t socket, const SocketCallbacks &callbacks) = 0;
     virtual int32_t Bind(int32_t socket, const SocketCallbacks &callbacks) = 0;
     virtual int32_t SendBytes(int32_t socket, const void *data, uint32_t len) = 0;
-    virtual int32_t SendStream(int32_t socket, const uint8_t *payload, size_t len,
-        const std::string &ext) = 0;
+    virtual int32_t SendStream(int32_t socket, const uint8_t *payload, size_t len, const std::string &ext) = 0;
     virtual void Shutdown(int32_t socket) = 0;
 };
 
@@ -70,7 +69,7 @@ using TransportEventCallback = std::function<void(const TransportEvent &event)>;
 using NetworkIdProvider = std::function<std::string()>;
 
 struct ControlRetryPolicy {
-    std::vector<int32_t> backoffMs { 1000, 2000, 5000, 10000 };
+    std::vector<int32_t> backoffMs{1000, 2000, 5000, 10000};
     uint32_t maxAttempts = 5U;
     // T-SR5-89/92: while no peer is bound, refresh the control session-server
     // registration with a non-destructive Create()/re-Listen at this interval.
@@ -79,26 +78,29 @@ struct ControlRetryPolicy {
 };
 
 class ITransport {
-public:
+  public:
     virtual ~ITransport() = default;
 
     virtual int32_t OpenControl() = 0;
     virtual int32_t OpenData(const std::string &peerDevId) = 0;
     virtual int32_t SendBytes(uint32_t type, const std::string &content, const std::string &dstDevId) = 0;
-    virtual int32_t SendFrame(const uint8_t *payload, size_t len, const std::string &ext,
-        int64_t ptsUs, uint32_t seq) = 0;
+    virtual int32_t SendFrame(
+        const uint8_t *payload, size_t len, const std::string &ext, int64_t ptsUs, uint32_t seq) = 0;
     // Closes only the data channel so the control server stays alive across
     // OPEN_MIC/CLOSE_MIC cycles (SR-6 lifecycle requirement).
     virtual int32_t CloseData() = 0;
     virtual int32_t Close() = 0;
+    virtual uint64_t GetControlSessionId(const std::string &peer) const
+    {
+        (void)peer;
+        return 0;
+    }
 };
 
 class SoftbusTransport : public ITransport {
-public:
-    explicit SoftbusTransport(TransportEventCallback callback,
-        std::shared_ptr<ITransportSocket> socket = nullptr,
-        NetworkIdProvider netIdProvider = nullptr,
-        const ControlRetryPolicy &retryPolicy = ControlRetryPolicy());
+  public:
+    explicit SoftbusTransport(TransportEventCallback callback, std::shared_ptr<ITransportSocket> socket = nullptr,
+        NetworkIdProvider netIdProvider = nullptr, const ControlRetryPolicy &retryPolicy = ControlRetryPolicy());
     ~SoftbusTransport() override;
     SoftbusTransport(const SoftbusTransport &) = delete;
     SoftbusTransport &operator=(const SoftbusTransport &) = delete;
@@ -106,10 +108,10 @@ public:
     int32_t OpenControl() override;
     int32_t OpenData(const std::string &peerDevId) override;
     int32_t SendBytes(uint32_t type, const std::string &content, const std::string &dstDevId) override;
-    int32_t SendFrame(const uint8_t *payload, size_t len, const std::string &ext,
-        int64_t ptsUs, uint32_t seq) override;
+    int32_t SendFrame(const uint8_t *payload, size_t len, const std::string &ext, int64_t ptsUs, uint32_t seq) override;
     int32_t CloseData() override;
     int32_t Close() override;
+    uint64_t GetControlSessionId(const std::string &peer) const override;
 
     void SetExpectedNetworkId(const std::string &networkId);
     bool IsControlOpen() const;
@@ -119,7 +121,7 @@ public:
     // registration first; never shuts down an accepted peer session.
     int32_t ReassertControlServer();
 
-private:
+  private:
     SocketCallbacks MakeControlCallbacks();
     void ReassertLoop();
     void HandleControlBytes(int32_t socket, const uint8_t *data, size_t len);
@@ -135,15 +137,13 @@ private:
     std::string ResolveNetworkId() const;
     void ClearOpeningControl();
     bool IsExpectedNetid(const std::string &netid, const std::string &expectedNetId);
-    int32_t CreateControlListenSocket(const std::string &controlName, const std::string &netid,
-        uint32_t attempt);
+    int32_t CreateControlListenSocket(const std::string &controlName, const std::string &netid, uint32_t attempt);
     int32_t CreateReassertSocket(const std::string &controlName);
-    void AdoptReassertedSocket(int32_t oldSocket, int32_t socket, bool &shutdownNew,
-        int32_t &shutdownOld);
+    void AdoptReassertedSocket(int32_t oldSocket, int32_t socket, bool &shutdownNew, int32_t &shutdownOld);
     bool RunOneRetryCycle();
     void HandleRetryResult(int32_t ret);
-    int32_t CreateDataSocket(const std::string &dataName, const std::string &dataPeerName,
-        const std::string &peerDevId);
+    int32_t CreateDataSocket(
+        const std::string &dataName, const std::string &dataPeerName, const std::string &peerDevId);
     SocketCallbacks MakeDataCallbacks();
     void EmitPeerResolvedCtrlOpened(const std::string &peer, int32_t socket);
     bool MapControlToEvent(uint32_t messageType, TransportEvent &event);
@@ -152,6 +152,9 @@ private:
     std::shared_ptr<ITransportSocket> socket_;
     mutable std::mutex mutex_;
     int32_t controlSocket_ = -1;
+    int32_t acceptedControlSocket_ = -1;
+    uint64_t controlSessionId_ = 0;
+    uint64_t nextControlSessionId_ = 0;
     int32_t dataSocket_ = -1;
     // Stable owner for SocketInfo.name; lite dsoftbus may keep the pointer for
     // the lifetime of the session server registration.
