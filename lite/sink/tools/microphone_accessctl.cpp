@@ -15,35 +15,60 @@
 
 #include "microphone_grant_store.h"
 #include <cstdio>
-#include <cstring>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
 using OHOS::DistributedHardware::MicrophoneGrantStore;
 namespace {
+constexpr int COMMAND_INDEX = 1;
+constexpr int DEVICE_INDEX = 2;
+constexpr int SECONDS_INDEX = 3;
+constexpr int USES_INDEX = 4;
+constexpr int DEVICE_COMMAND_ARGUMENTS = 3;
+constexpr int TEMPORARY_COMMAND_ARGUMENTS = 5;
+constexpr uint32_t MAX_SECONDS = 300;
+constexpr uint32_t MAX_USES = 16;
+constexpr int DECIMAL_BASE = 10;
 bool Number(const char *text, unsigned long max, uint32_t &out)
 {
-    if (text == nullptr || *text == '\0') { return false; }
-    for (const char *p = text; *p != '\0'; ++p) { if (*p < '0' || *p > '9') { return false; } }
+    if (text == nullptr || *text == '\0') {
+        return false;
+    }
+    for (const char *p = text; *p != '\0'; ++p) {
+        if (*p < '0' || *p > '9') {
+            return false;
+        }
+    }
     char *end = nullptr;
-    unsigned long value = strtoul(text, &end, 10);
-    if (*end != '\0' || value < 1 || value > max) { return false; }
-    out = static_cast<uint32_t>(value); return true;
+    unsigned long value = strtoul(text, &end, DECIMAL_BASE);
+    if (*end != '\0' || value < 1 || value > max) {
+        return false;
+    }
+    out = static_cast<uint32_t>(value);
+    return true;
 }
-}
+} // namespace
 int main(int argc, char **argv)
 {
-    if (geteuid() != 0) { std::fprintf(stderr, "DENIED: local root administrator required\n"); return 1; }
+    if (geteuid() != 0) {
+        std::fprintf(stderr, "DENIED: local root administrator required\n");
+        return 1;
+    }
     MicrophoneGrantStore store;
     bool ok = false;
-    if (argc == 3 && std::strcmp(argv[1], "revoke") == 0) {
-        ok = store.Revoke(argv[2]);
-    } else if (argc == 5 && std::strcmp(argv[1], "grant") == 0) {
+    if (argc == DEVICE_COMMAND_ARGUMENTS && std::strcmp(argv[COMMAND_INDEX], "remember") == 0) {
+        ok = store.Remember(argv[DEVICE_INDEX]);
+    } else if (argc == DEVICE_COMMAND_ARGUMENTS && std::strcmp(argv[COMMAND_INDEX], "revoke") == 0) {
+        ok = store.Revoke(argv[DEVICE_INDEX]);
+    } else if (argc == TEMPORARY_COMMAND_ARGUMENTS && std::strcmp(argv[COMMAND_INDEX], "grant") == 0) {
         uint32_t seconds = 0, uses = 0;
-        if (Number(argv[3], 300, seconds) && Number(argv[4], 16, uses)) {
-            ok = store.Grant(argv[2], seconds, uses);
+        if (Number(argv[SECONDS_INDEX], MAX_SECONDS, seconds) && Number(argv[USES_INDEX], MAX_USES, uses)) {
+            ok = store.Grant(argv[DEVICE_INDEX], seconds, uses);
         }
     } else {
-        std::fprintf(stderr, "Usage: daudio_mic_accessctl grant <device-UDID> <seconds:1-300> <starts:1-16>\n"
+        std::fprintf(stderr,
+            "Usage: daudio_mic_accessctl remember <device-UDID>\n"
+            "       daudio_mic_accessctl grant <device-UDID> <seconds:1-300> <starts:1-16>\n"
             "       daudio_mic_accessctl revoke <device-UDID>\n");
     }
     std::puts(ok ? "MIC_ACCESS_POLICY_UPDATED" : "MIC_ACCESS_POLICY_REJECTED");

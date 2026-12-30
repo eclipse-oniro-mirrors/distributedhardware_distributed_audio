@@ -19,11 +19,30 @@ extern "C" {
 enum TransDataType { HOST_BYTES = 2 };
 enum ShutdownReason { HOST_REMOTE_CLOSE = 0 };
 enum { QOS_TYPE_MIN_BW, QOS_TYPE_MAX_LATENCY, QOS_TYPE_MIN_LATENCY };
-struct QosTV { int32_t qos; int32_t value; };
-struct SocketInfo { char *name; char *peerName; char *peerNetworkId; char *pkgName; TransDataType dataType; };
-struct PeerSocketInfo { char *name; char *networkId; char *pkgName; TransDataType dataType; };
-struct StreamData { char *buf; int32_t bufLen; };
-struct StreamFrameInfo { int32_t reserved; };
+struct QosTV {
+    int32_t qos;
+    int32_t value;
+};
+struct SocketInfo {
+    char *name;
+    char *peerName;
+    char *peerNetworkId;
+    char *pkgName;
+    TransDataType dataType;
+};
+struct PeerSocketInfo {
+    char *name;
+    char *networkId;
+    char *pkgName;
+    TransDataType dataType;
+};
+struct StreamData {
+    char *buf;
+    int32_t bufLen;
+};
+struct StreamFrameInfo {
+    int32_t reserved;
+};
 struct ISocketListener {
     void (*OnBind)(int32_t, PeerSocketInfo);
     void (*OnShutdown)(int32_t, ShutdownReason);

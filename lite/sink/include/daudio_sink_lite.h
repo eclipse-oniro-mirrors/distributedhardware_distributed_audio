@@ -21,8 +21,8 @@
 #include <string>
 
 #include "audio_sink_controller.h"
-#include "microphone_access_policy.h"
 #include "idistributed_hardware_sink.h"
+#include "microphone_access_policy.h"
 
 namespace OHOS {
 namespace DistributedHardware {
@@ -36,7 +36,7 @@ namespace DistributedHardware {
  * channel and by the host test.
  */
 class AudioSinkLite : public IDistributedHardwareSink {
-public:
+  public:
     AudioSinkLite();
     ~AudioSinkLite() = default;
     AudioSinkLite(const AudioSinkLite &) = delete;
@@ -51,15 +51,14 @@ public:
     int32_t ResumeDistributedHardware(const std::string &networkId) override;
     int32_t StopDistributedHardware(const std::string &networkId) override;
 
-    int32_t SetAccessListener(sptr<IAccessListener> listener, int32_t &timeOut,
-        const std::string &pkgName) override;
+    int32_t SetAccessListener(sptr<IAccessListener> listener, int32_t &timeOut, const std::string &pkgName) override;
     int32_t RemoveAccessListener(const std::string &pkgName) override;
     int32_t SetAuthorizationResult(const std::string &requestId, bool granted) override;
 
     int32_t StartSink();
     int32_t StopSink();
 
-private:
+  private:
     std::shared_ptr<MicrophoneAccessPolicy> accessPolicy_;
     std::mutex mutex_;
     std::shared_ptr<AudioSinkController> controller_;

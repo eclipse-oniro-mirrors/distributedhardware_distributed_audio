@@ -28,7 +28,7 @@ shared_library("distributed_audio_sink_sdk") {
     "src/queue",
     "src/transport",
     "${_dhfwk_path}/lite/common/utils/include",
-    "${_dhfwk_path}/lite/common/utils/include",
+    "//foundation/distributedhardware/device_manager/lite/interfaces/include",
     "${_dhfwk_path}/lite/utils/include",
     "${_dhfwk_path}/lite/common/log/include",
     "//base/hiviewdfx/hilog_lite/interfaces/native/innerkits",
@@ -50,6 +50,7 @@ shared_library("distributed_audio_sink_sdk") {
     "src/queue:bounded_frame_queue",
     "src/transport:softbus_transport",
     "${_dhfwk_path}/lite/utils:distributedhardwareutils",
+    "//foundation/distributedhardware/device_manager/lite/interfaces:devicemanagersdk",
   ]
 
   defines = [

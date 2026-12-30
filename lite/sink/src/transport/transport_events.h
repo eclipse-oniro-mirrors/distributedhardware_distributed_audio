@@ -21,12 +21,9 @@
 
 namespace OHOS {
 namespace DistributedHardware {
-constexpr const char TRANSPORT_CONTROL_SESSION_NAME[] =
-    "ohos.dhardware.daudio.dmic_sender.avtrans.control";
-constexpr const char TRANSPORT_DATA_SESSION_NAME[] =
-    "ohos.dhardware.daudio.dmic_sender.avtrans.data";
-constexpr const char TRANSPORT_DATA_PEER_SESSION_NAME[] =
-    "ohos.dhardware.daudio.dmic_receiver.avtrans.data";
+constexpr const char TRANSPORT_CONTROL_SESSION_NAME[] = "ohos.dhardware.daudio.dmic_sender.avtrans.control";
+constexpr const char TRANSPORT_DATA_SESSION_NAME[] = "ohos.dhardware.daudio.dmic_sender.avtrans.data";
+constexpr const char TRANSPORT_DATA_PEER_SESSION_NAME[] = "ohos.dhardware.daudio.dmic_receiver.avtrans.data";
 constexpr const char TRANSPORT_PKG_NAME[] = "ohos.dhardware.daudio";
 
 constexpr int32_t TRANSPORT_DATA_TYPE_BYTES = 2;

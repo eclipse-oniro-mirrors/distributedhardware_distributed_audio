@@ -37,12 +37,7 @@ struct AudioFrame;
 class ITransport;
 struct TransportEvent;
 
-enum class AudioSinkState : int32_t {
-    IDLE = 0,
-    OPENING = 1,
-    RUNNING = 2,
-    CLOSING = 3
-};
+enum class AudioSinkState : int32_t { IDLE = 0, OPENING = 1, RUNNING = 2, CLOSING = 3 };
 
 /*
  * Audio sink controller: single owner of the IDLE/OPENING/RUNNING/CLOSING
@@ -60,9 +55,9 @@ enum class AudioSinkState : int32_t {
  * full queue/sender pipeline with drain-on-stop.
  */
 class AudioSinkController final {
-public:
-    explicit AudioSinkController(std::shared_ptr<ICaptureSource> capture,
-        const CaptureFormat &format = CaptureFormat());
+  public:
+    explicit AudioSinkController(
+        std::shared_ptr<ICaptureSource> capture, const CaptureFormat &format = CaptureFormat());
     ~AudioSinkController();
     AudioSinkController(const AudioSinkController &) = delete;
     AudioSinkController &operator=(const AudioSinkController &) = delete;
@@ -95,7 +90,8 @@ public:
     uint64_t QueueDropCount() const;
     size_t QueueSize() const;
 
-private:
+  private:
+    friend class AudioSinkSecurityTest;
     enum class Event : int32_t {
         NONE = 0,
         OPEN = 1,
@@ -121,6 +117,10 @@ private:
     void WorkerLoop();
     int32_t DoStart(const std::string &peerDevId, uint64_t sessionId = 0);
     int32_t DoStop(int32_t reason);
+    bool CheckMicrophoneAccess(const std::string &peerDevId, uint64_t &sessionId);
+    void StopSender();
+    int32_t StartAuthorizedCapture(
+        const std::string &peerDevId, uint64_t sessionId, const std::shared_ptr<ICaptureSource> &capture);
     void CaptureLoop();
     void SenderLoop();
     void HandleCtrlOpenedEvent(const PendingEvent &event);
@@ -129,8 +129,7 @@ private:
     void HandleErrorEvent(const PendingEvent &event, int32_t reason, bool notifyPeer);
     void CompleteStart(int32_t result);
     void SetStateAndNotify(AudioSinkState state, int32_t result);
-    void NotifyResult(uint32_t type, int32_t result, const std::string &dstDevId,
-        const std::string &content);
+    void NotifyResult(uint32_t type, int32_t result, const std::string &dstDevId, const std::string &content);
     void NotifyMicClosed(int32_t reason);
     int32_t PrepareTransport(const std::string &peerDevId);
     int32_t OpenCaptureSource();

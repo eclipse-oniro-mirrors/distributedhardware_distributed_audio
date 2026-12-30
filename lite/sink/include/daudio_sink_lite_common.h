@@ -60,7 +60,7 @@ inline size_t ComputeFrameBytes(const CaptureFormat &format)
 }
 
 class ICaptureSource {
-public:
+  public:
     virtual ~ICaptureSource() = default;
 
     // Opens the capture device and remembers the stream format.

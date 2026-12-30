@@ -15,19 +15,19 @@
 
 #ifndef OHOS_DAUDIO_MICROPHONE_ACCESS_POLICY_H
 #define OHOS_DAUDIO_MICROPHONE_ACCESS_POLICY_H
+#include "iaccess_listener.h"
+#include "microphone_grant_store.h"
 #include <condition_variable>
 #include <functional>
 #include <mutex>
 #include <string>
-#include "iaccess_listener.h"
-#include "microphone_grant_store.h"
 namespace OHOS {
 namespace DistributedHardware {
 using MicrophoneAccessCheck = std::function<bool(const std::string &)>;
 // Only the trusted, in-process framework registers the listener and supplies
 // decisions. Neither OPEN_MIC contents nor pairing state can grant access.
 class MicrophoneAccessPolicy final {
-public:
+  public:
     using DeviceIdResolver = std::function<std::string(const std::string &)>;
     using RequestIdGenerator = std::function<std::string()>;
     MicrophoneAccessPolicy(DeviceIdResolver resolver, RequestIdGenerator generator,
@@ -39,7 +39,9 @@ public:
     int32_t SetResult(const std::string &requestId, bool granted);
     bool IsAllowed(const std::string &peerNetworkId);
     void Reset();
-private:
+
+  private:
+    bool RequestAuthorization(const std::string &peer, const std::string &deviceId);
     std::shared_ptr<MicrophoneGrantStore> grants_;
     DeviceIdResolver resolver_;
     RequestIdGenerator generator_;

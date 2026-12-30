@@ -152,7 +152,9 @@ AudioSinkController::~AudioSinkController()
 int32_t AudioSinkController::SetMicrophoneAccessCheck(MicrophoneAccessCheck check)
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (closed_ || state_ != AudioSinkState::IDLE || !check) { return DAUDIO_ERR_PARAM; }
+    if (closed_ || state_ != AudioSinkState::IDLE || !check) {
+        return DAUDIO_ERR_PARAM;
+    }
     microphoneAccessCheck_ = std::move(check);
     return DAUDIO_OK;
 }
@@ -205,23 +207,23 @@ void AudioSinkController::OnTransportEvent(const TransportEvent &event)
 {
     Event kind = Event::NONE;
     switch (event.type) {
-        case EV_OPEN_MIC:
-            kind = Event::OPEN;
-            break;
-        case EV_CLOSE_MIC:
-            kind = Event::CLOSE;
-            break;
-        case EV_PEER_CLOSED:
-            kind = Event::PEER_CLOSED;
-            break;
-        case EV_ERROR:
-            kind = Event::TRANSPORT_ERROR;
-            break;
-        case EV_CTRL_OPENED:
-            kind = Event::CTRL_OPENED;
-            break;
-        default:
-            return;
+    case EV_OPEN_MIC:
+        kind = Event::OPEN;
+        break;
+    case EV_CLOSE_MIC:
+        kind = Event::CLOSE;
+        break;
+    case EV_PEER_CLOSED:
+        kind = Event::PEER_CLOSED;
+        break;
+    case EV_ERROR:
+        kind = Event::TRANSPORT_ERROR;
+        break;
+    case EV_CTRL_OPENED:
+        kind = Event::CTRL_OPENED;
+        break;
+    default:
+        return;
     }
     PostTransportEvent(kind, event);
 }
@@ -255,8 +257,9 @@ int32_t AudioSinkController::Start(const std::string &peerDevId)
     event.dstDevId = peer;
     events_.push_back(event);
     eventCond_.notify_all();
-    if (!doneCond_.wait_for(lock, std::chrono::seconds(CONTROL_WAIT_TIMEOUT_S),
-        [this] { return startCompleted_; })) {
+    if (!doneCond_.wait_for(lock, std::chrono::seconds(CONTROL_WAIT_TIMEOUT_S), [this] {
+            return startCompleted_;
+        })) {
         return DAUDIO_ERR_TIMEOUT;
     }
     return startResult_;
@@ -277,8 +280,9 @@ int32_t AudioSinkController::Stop()
     event.kind = Event::CLOSE;
     events_.push_back(event);
     eventCond_.notify_all();
-    if (!doneCond_.wait_for(lock, std::chrono::seconds(CONTROL_WAIT_TIMEOUT_S),
-        [this] { return state_ == AudioSinkState::IDLE; })) {
+    if (!doneCond_.wait_for(lock, std::chrono::seconds(CONTROL_WAIT_TIMEOUT_S), [this] {
+            return state_ == AudioSinkState::IDLE;
+        })) {
         // A stalled capture read must not hang the caller; the worker keeps running.
         return DAUDIO_ERR_TIMEOUT;
     }
@@ -360,14 +364,18 @@ bool AudioSinkController::EnqueueEventLocked(const PendingEvent &event)
     size_t bytes = 0;
     for (const auto &pending : events_) {
         if (pending.kind == event.kind && pending.fromTransport == event.fromTransport &&
-            pending.sessionId == event.sessionId && pending.dstDevId == event.dstDevId) { return true; }
+            pending.sessionId == event.sessionId && pending.dstDevId == event.dstDevId) {
+            return true;
+        }
         bytes += pending.content.size() + pending.dstDevId.size();
     }
     const size_t incoming = event.content.size() + event.dstDevId.size();
-    if (events_.size() >= (terminal ? MAX_EVENTS : MAX_EVENTS - RESERVED_EVENTS) ||
-        incoming > MAX_BYTES || bytes > MAX_BYTES - incoming) {
+    if (events_.size() >= (terminal ? MAX_EVENTS : MAX_EVENTS - RESERVED_EVENTS) || incoming > MAX_BYTES ||
+        bytes > MAX_BYTES - incoming) {
         // Never lose a stop request because the ordinary queue is saturated.
-        if (terminal) { emergencyStop_ = true; }
+        if (terminal) {
+            emergencyStop_ = true;
+        }
         return false;
     }
     events_.push_back(event);
@@ -394,7 +402,9 @@ void AudioSinkController::PostTransportEvent(Event event, const TransportEvent &
     pending.kind = event;
     if ((event == Event::OPEN || event == Event::CLOSE || event == Event::CTRL_OPENED) &&
         (transport_ == nullptr || transportEvent.sessionId == 0 ||
-        transport_->GetControlSessionId(transportEvent.dstDevId) != transportEvent.sessionId)) { return; }
+            transport_->GetControlSessionId(transportEvent.dstDevId) != transportEvent.sessionId)) {
+        return;
+    }
     pending.fromTransport = true;
     pending.sessionId = transportEvent.sessionId;
     pending.content = transportEvent.content;
@@ -416,7 +426,9 @@ void AudioSinkController::WorkerLoop()
         PendingEvent event;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            eventCond_.wait(lock, [this] { return shutdown_ || emergencyStop_ || !events_.empty(); });
+            eventCond_.wait(lock, [this] {
+                return shutdown_ || emergencyStop_ || !events_.empty();
+            });
             if (emergencyStop_) {
                 emergencyStop_ = false;
                 event.kind = Event::CLOSE;
@@ -429,29 +441,29 @@ void AudioSinkController::WorkerLoop()
             }
         }
         switch (event.kind) {
-            case Event::OPEN:
-                HandleOpenEvent(event);
-                break;
-            case Event::CLOSE:
-                HandleCloseEvent(event);
-                break;
-            case Event::CAPTURE_ERROR:
-                HandleErrorEvent(event, DAUDIO_ERR_TIMEOUT, true);
-                break;
-            case Event::SEND_FAILURE:
-                HandleErrorEvent(event, DAUDIO_ERR_CHANNEL, true);
-                break;
-            case Event::PEER_CLOSED:
-                HandleErrorEvent(event, DAUDIO_ERR_CHANNEL, false);
-                break;
-            case Event::TRANSPORT_ERROR:
-                HandleErrorEvent(event, DAUDIO_ERR_CHANNEL, true);
-                break;
-            case Event::CTRL_OPENED:
-                HandleCtrlOpenedEvent(event);
-                break;
-            default:
-                break;
+        case Event::OPEN:
+            HandleOpenEvent(event);
+            break;
+        case Event::CLOSE:
+            HandleCloseEvent(event);
+            break;
+        case Event::CAPTURE_ERROR:
+            HandleErrorEvent(event, DAUDIO_ERR_TIMEOUT, true);
+            break;
+        case Event::SEND_FAILURE:
+            HandleErrorEvent(event, DAUDIO_ERR_CHANNEL, true);
+            break;
+        case Event::PEER_CLOSED:
+            HandleErrorEvent(event, DAUDIO_ERR_CHANNEL, false);
+            break;
+        case Event::TRANSPORT_ERROR:
+            HandleErrorEvent(event, DAUDIO_ERR_CHANNEL, true);
+            break;
+        case Event::CTRL_OPENED:
+            HandleCtrlOpenedEvent(event);
+            break;
+        default:
+            break;
         }
     }
 }
@@ -483,11 +495,15 @@ void AudioSinkController::HandleOpenEvent(const PendingEvent &event)
     };
     if (event.fromTransport) {
         if (transport_ == nullptr || event.sessionId == 0 ||
-            transport_->GetControlSessionId(event.dstDevId) != event.sessionId) { return; }
+            transport_->GetControlSessionId(event.dstDevId) != event.sessionId) {
+            return;
+        }
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (state_ != AudioSinkState::IDLE &&
-                (capturePeer_ != event.dstDevId || captureSessionId_ != event.sessionId)) { return; }
+                (capturePeer_ != event.dstDevId || captureSessionId_ != event.sessionId)) {
+                return;
+            }
         }
         const AudioSinkState state = GetState();
         if (state == AudioSinkState::RUNNING) {
@@ -521,7 +537,9 @@ void AudioSinkController::HandleCloseEvent(const PendingEvent &event)
     }
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (capturePeer_ != event.dstDevId || captureSessionId_ != event.sessionId) { return; }
+        if (capturePeer_ != event.dstDevId || captureSessionId_ != event.sessionId) {
+            return;
+        }
     }
     int32_t result = DAUDIO_OK;
     if (GetState() != AudioSinkState::IDLE) {
@@ -539,8 +557,9 @@ void AudioSinkController::HandleErrorEvent(const PendingEvent &event, int32_t re
 {
     if (event.fromTransport) {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (event.sessionId == 0 || captureSessionId_ != event.sessionId ||
-            capturePeer_ != event.dstDevId) { return; }
+        if (event.sessionId == 0 || captureSessionId_ != event.sessionId || capturePeer_ != event.dstDevId) {
+            return;
+        }
     }
     if (event.fromTransport && !event.dstDevId.empty()) {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -568,8 +587,7 @@ int32_t AudioSinkController::PrepareTransport(const std::string &peerDevId)
     // "TransGetPkgNameBySessionName: not found sessionName=EMPTY".
     const int32_t controlRet = transport_->OpenControl();
     if (controlRet != 0) {
-        LogText(std::string("[AudioSinkController] ensure control session failed, ret=") +
-            std::to_string(controlRet));
+        LogText(std::string("[AudioSinkController] ensure control session failed, ret=") + std::to_string(controlRet));
         SetStateAndNotify(AudioSinkState::IDLE, DAUDIO_ERR_CHANNEL);
         return DAUDIO_ERR_CHANNEL;
     }
@@ -648,6 +666,39 @@ int32_t AudioSinkController::FinalizeStart()
     return DAUDIO_OK;
 }
 
+bool AudioSinkController::CheckMicrophoneAccess(const std::string &peerDevId, uint64_t &sessionId)
+{
+    MicrophoneAccessCheck check;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        check = microphoneAccessCheck_;
+    }
+    auto currentSession = [this, &peerDevId, &sessionId]() {
+        if (transport_ == nullptr) {
+            return sessionId == 0;
+        }
+        const uint64_t current = transport_->GetControlSessionId(peerDevId);
+        if (sessionId == 0) {
+            sessionId = current;
+        }
+        return sessionId != 0 && current == sessionId;
+    };
+    if (!currentSession()) {
+        return false;
+    }
+    bool granted = false;
+    try {
+        granted = !peerDevId.empty() && check && check(peerDevId);
+    } catch (...) {
+        // An unavailable authorization provider must fail closed.
+    }
+    if (!granted || !currentSession()) {
+        LogText("[AudioSinkController] microphone authorization denied");
+        return false;
+    }
+    return true;
+}
+
 int32_t AudioSinkController::DoStart(const std::string &peerDevId, uint64_t sessionId)
 {
     std::shared_ptr<ICaptureSource> capture;
@@ -662,25 +713,7 @@ int32_t AudioSinkController::DoStart(const std::string &peerDevId, uint64_t sess
         SetStateAndNotify(AudioSinkState::IDLE, DAUDIO_ERR_PARAM);
         return DAUDIO_ERR_PARAM;
     }
-    MicrophoneAccessCheck check;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        check = microphoneAccessCheck_;
-    }
-    auto currentSession = [this, &peerDevId, &sessionId]() {
-        if (transport_ == nullptr) { return sessionId == 0; }
-        const uint64_t current = transport_->GetControlSessionId(peerDevId);
-        if (sessionId == 0) { sessionId = current; }
-        return sessionId != 0 && current == sessionId;
-    };
-    if (!currentSession()) {
-        SetStateAndNotify(AudioSinkState::IDLE, DAUDIO_ERR_PERMISSION);
-        return DAUDIO_ERR_PERMISSION;
-    }
-    bool granted = false;
-    try { granted = !peerDevId.empty() && check && check(peerDevId); } catch (...) {}
-    if (!granted || !currentSession()) {
-        LogText("[AudioSinkController] microphone authorization denied");
+    if (!CheckMicrophoneAccess(peerDevId, sessionId)) {
         SetStateAndNotify(AudioSinkState::IDLE, DAUDIO_ERR_PERMISSION);
         return DAUDIO_ERR_PERMISSION;
     }
@@ -697,9 +730,21 @@ int32_t AudioSinkController::DoStart(const std::string &peerDevId, uint64_t sess
         SetStateAndNotify(AudioSinkState::IDLE, openRet);
         return openRet;
     }
+    return StartAuthorizedCapture(peerDevId, sessionId, capture);
+}
+
+int32_t AudioSinkController::StartAuthorizedCapture(
+    const std::string &peerDevId, uint64_t sessionId, const std::shared_ptr<ICaptureSource> &capture)
+{
+    auto currentSession = [this, &peerDevId, &sessionId]() {
+        return transport_ == nullptr ? sessionId == 0
+                                     : sessionId != 0 && transport_->GetControlSessionId(peerDevId) == sessionId;
+    };
     if (!currentSession()) {
         (void)capture->Close();
-        if (transport_ != nullptr) { (void)transport_->CloseData(); }
+        if (transport_ != nullptr) {
+            (void)transport_->CloseData();
+        }
         SetStateAndNotify(AudioSinkState::IDLE, DAUDIO_ERR_PERMISSION);
         return DAUDIO_ERR_PERMISSION;
     }
@@ -713,16 +758,33 @@ int32_t AudioSinkController::DoStart(const std::string &peerDevId, uint64_t sess
         return startRet;
     }
     if (!currentSession()) {
-        (void)capture->Stop(); (void)capture->Close();
-        if (transport_ != nullptr) { (void)transport_->CloseData(); }
+        (void)capture->Stop();
+        (void)capture->Close();
+        if (transport_ != nullptr) {
+            (void)transport_->CloseData();
+        }
         SetStateAndNotify(AudioSinkState::IDLE, DAUDIO_ERR_PERMISSION);
         return DAUDIO_ERR_PERMISSION;
     }
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        capturePeer_ = peerDevId; captureSessionId_ = sessionId;
+        capturePeer_ = peerDevId;
+        captureSessionId_ = sessionId;
     }
     return FinalizeStart();
+}
+
+void AudioSinkController::StopSender()
+{
+    if (senderThread_.joinable()) {
+        sending_.store(false);
+        if (queue_ != nullptr) {
+            queue_->Stop();
+        }
+        senderThread_.join();
+    }
+    drainMode_.store(false);
+    sending_.store(false);
 }
 
 int32_t AudioSinkController::DoStop(int32_t reason)
@@ -741,19 +803,10 @@ int32_t AudioSinkController::DoStop(int32_t reason)
         captureThread_.join();
     }
     LogText("[AudioSinkController] DoStop: capture reader joined");
-    LogText(std::string("[AudioSinkController] DoStop: stopping capture, reason=") +
-        std::to_string(reason));
+    LogText(std::string("[AudioSinkController] DoStop: stopping capture, reason=") + std::to_string(reason));
     const int32_t stopResult = (capture_ != nullptr) ? capture_->Stop() : DAUDIO_ERR_NOT_OPEN;
     LogText(std::string("[AudioSinkController] DoStop: capture_Stop ret=") + std::to_string(stopResult));
-    if (senderThread_.joinable()) {
-        sending_.store(false);
-        if (queue_ != nullptr) {
-            queue_->Stop();
-        }
-        senderThread_.join();
-    }
-    drainMode_.store(false);
-    sending_.store(false);
+    StopSender();
     const int32_t closeResult = (capture_ != nullptr) ? capture_->Close() : DAUDIO_ERR_NOT_OPEN;
     LogText(std::string("[AudioSinkController] DoStop: capture_Close ret=") + std::to_string(closeResult));
     if (transport_ != nullptr) {
@@ -774,7 +827,8 @@ int32_t AudioSinkController::DoStop(int32_t reason)
     }
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        capturePeer_.clear(); captureSessionId_ = 0;
+        capturePeer_.clear();
+        captureSessionId_ = 0;
     }
     SetStateAndNotify(AudioSinkState::IDLE, result);
     return result;
@@ -849,8 +903,8 @@ void AudioSinkController::LogQueueDropProgress(const std::shared_ptr<BoundedFram
     const uint64_t last = lastLoggedDrops_.load();
     if (drops / 100U > last / 100U) {
         lastLoggedDrops_.store(drops);
-        LogText(std::string("[AudioSinkController] audio frame queue full, drop oldest, drops=") +
-            std::to_string(drops));
+        LogText(
+            std::string("[AudioSinkController] audio frame queue full, drop oldest, drops=") + std::to_string(drops));
     }
 }
 
@@ -884,13 +938,12 @@ bool AudioSinkController::SendOneFrame(const AudioFrame &frame, bool draining, u
 {
     std::vector<uint8_t> payload;
     std::string ext;
-    const int32_t encode = WireEncoder().EncodeFrame(frame.payload.data(), frame.payload.size(),
-        frame.ptsUs, frame.seq, payload, ext);
+    const int32_t encode =
+        WireEncoder().EncodeFrame(frame.payload.data(), frame.payload.size(), frame.ptsUs, frame.seq, payload, ext);
     if (encode != WIRE_OK) {
         return HandleEncodeFailure(draining);
     }
-    const int32_t send = transport_->SendFrame(payload.data(), payload.size(), ext,
-        frame.ptsUs, frame.seq);
+    const int32_t send = transport_->SendFrame(payload.data(), payload.size(), ext, frame.ptsUs, frame.seq);
     if (send == 0) {
         sendFailures_.store(0U);
         sentFrames_.fetch_add(1);
@@ -914,8 +967,7 @@ bool AudioSinkController::HandleEncodeFailure(bool draining)
 bool AudioSinkController::HandleSendFailure()
 {
     const uint64_t failures = sendFailures_.fetch_add(1) + 1U;
-    LogText(std::string("[AudioSinkController] send frame failed, consecutive=") +
-        std::to_string(failures));
+    LogText(std::string("[AudioSinkController] send frame failed, consecutive=") + std::to_string(failures));
     if (failures < SEND_FAILURE_THRESHOLD) {
         return true;
     }
@@ -945,8 +997,8 @@ void AudioSinkController::SetStateAndNotify(AudioSinkState state, int32_t result
     doneCond_.notify_all();
 }
 
-void AudioSinkController::NotifyResult(uint32_t type, int32_t result, const std::string &dstDevId,
-    const std::string &content)
+void AudioSinkController::NotifyResult(
+    uint32_t type, int32_t result, const std::string &dstDevId, const std::string &content)
 {
     std::shared_ptr<ITransport> transport;
     std::string taskCode;
@@ -959,9 +1011,8 @@ void AudioSinkController::NotifyResult(uint32_t type, int32_t result, const std:
         }
     }
     if (transport == nullptr || dstDevId.empty()) {
-        LogText(std::string("[AudioSinkController] notify type=") + std::to_string(type) +
-            " skipped transport=" + std::to_string(transport == nullptr ? 0 : 1) +
-            " dstEmpty=" + std::to_string(dstDevId.empty() ? 1 : 0));
+        LogText(std::string("[AudioSinkController] notify type=") + std::to_string(type) + " skipped transport=" +
+            std::to_string(transport == nullptr ? 0 : 1) + " dstEmpty=" + std::to_string(dstDevId.empty() ? 1 : 0));
         return;
     }
     if (taskCode.empty()) {
@@ -974,9 +1025,8 @@ void AudioSinkController::NotifyResult(uint32_t type, int32_t result, const std:
     std::string json = "{\"dhId\":\"" + dhId + "\",\"result\":" + std::to_string(result) +
         ",\"eventType\":" + std::to_string(type) + ",\"randomTaskCode\":\"" + taskCode + "\"}";
     const int32_t sendRet = transport->SendBytes(type, json, dstDevId);
-    LogText(std::string("[AudioSinkController] notify type=") + std::to_string(type) +
-        " dhId=" + dhId + " result=" + std::to_string(result) +
-        " ret=" + std::to_string(sendRet) + " dstLen=" + std::to_string(dstDevId.size()));
+    LogText(std::string("[AudioSinkController] notify type=") + std::to_string(type) + " dhId=" + dhId + " result=" +
+        std::to_string(result) + " ret=" + std::to_string(sendRet) + " dstLen=" + std::to_string(dstDevId.size()));
 }
 
 void AudioSinkController::NotifyMicClosed(int32_t reason)

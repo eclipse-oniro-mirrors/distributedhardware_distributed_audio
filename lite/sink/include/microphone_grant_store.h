@@ -19,17 +19,24 @@
 #include <string>
 namespace OHOS {
 namespace DistributedHardware {
-// RAM-backed, root-administered, resource-specific grants. No pairing or
-// transport message is allowed to create a grant. Paths are not wire input.
+// Explicit root-administered microphone consent, keyed by stable device identity.
+// Remembered consent is durable; diagnostic grants remain in volatile storage.
+// Neither pairing nor transport input can create either kind of grant.
 class MicrophoneGrantStore final {
-public:
-    explicit MicrophoneGrantStore(std::string directory = "/dev/daudio-mic-grants");
+  public:
+    explicit MicrophoneGrantStore(std::string directory = "/dev/daudio-mic-grants",
+        std::string persistentDirectory = "/storage/data/daudio-mic-grants");
+    bool Remember(const std::string &udid) const;
     bool Grant(const std::string &udid, uint32_t seconds, uint32_t uses) const;
     bool Revoke(const std::string &udid) const;
     bool Consume(const std::string &udid) const;
-private:
-    int OpenDirectory(bool create) const;
+
+  private:
+    int OpenDirectory(bool create, const std::string &path) const;
+    int RememberedState(const std::string &key) const;
+    bool Remove(const std::string &key, const std::string &path, bool durable) const;
     std::string directory_;
+    std::string persistentDirectory_;
 };
 } // namespace DistributedHardware
 } // namespace OHOS

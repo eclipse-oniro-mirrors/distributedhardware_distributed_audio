@@ -73,8 +73,10 @@ void CountInflightCopy(const SocketCallbacks &callbacks)
 }
 
 class InflightRelease final {
-public:
-    explicit InflightRelease(const std::shared_ptr<CallbackInflight> &inflight) : inflight_(inflight) {}
+  public:
+    explicit InflightRelease(const std::shared_ptr<CallbackInflight> &inflight) : inflight_(inflight)
+    {
+    }
     InflightRelease(const InflightRelease &) = delete;
     InflightRelease &operator=(const InflightRelease &) = delete;
     ~InflightRelease()
@@ -85,7 +87,8 @@ public:
             inflight_->cond.notify_all();
         }
     }
-private:
+
+  private:
     std::shared_ptr<CallbackInflight> inflight_;
 };
 
@@ -177,9 +180,8 @@ void OnBindCallback(int32_t socket, PeerSocketInfo info)
     if (peerNetworkId.empty()) {
         peerNetworkId = ResolveSessionPeer(socket);
     }
-    (void)std::fprintf(stderr,
-        "[SoftbusTransport] OnBind sessionId=%d listenSocket=%d peerLen=%zu\n",
-        socket, matchedSocket, peerNetworkId.size());
+    (void)std::fprintf(stderr, "[SoftbusTransport] OnBind sessionId=%d listenSocket=%d peerLen=%zu\n", socket,
+        matchedSocket, peerNetworkId.size());
     callbacks.onBind(socket, peerNetworkId, static_cast<int32_t>(info.dataType));
 }
 
@@ -241,14 +243,14 @@ ISocketListener &GetSocketListener()
 }
 
 const QosTV g_qos[] = {
-    { QOS_TYPE_MIN_BW, TRANSPORT_QOS_MIN_BW },
-    { QOS_TYPE_MAX_LATENCY, TRANSPORT_QOS_MAX_LATENCY },
-    { QOS_TYPE_MIN_LATENCY, TRANSPORT_QOS_MIN_LATENCY },
+    {QOS_TYPE_MIN_BW, TRANSPORT_QOS_MIN_BW},
+    {QOS_TYPE_MAX_LATENCY, TRANSPORT_QOS_MAX_LATENCY},
+    {QOS_TYPE_MIN_LATENCY, TRANSPORT_QOS_MIN_LATENCY},
 };
 constexpr uint32_t QOS_COUNT = static_cast<uint32_t>(sizeof(g_qos) / sizeof(g_qos[0]));
 
 class DsoftbusSocket final : public ITransportSocket {
-public:
+  public:
     int32_t Create(const SocketParams &params) override
     {
         if (params.name.empty() || params.pkgName.empty()) {
@@ -260,8 +262,7 @@ public:
         SocketInfo info{};
         info.name = const_cast<char *>(params.name.c_str());
         info.peerName = params.peerName.empty() ? nullptr : const_cast<char *>(params.peerName.c_str());
-        info.peerNetworkId = params.peerNetworkId.empty() ? nullptr :
-            const_cast<char *>(params.peerNetworkId.c_str());
+        info.peerNetworkId = params.peerNetworkId.empty() ? nullptr : const_cast<char *>(params.peerNetworkId.c_str());
         info.pkgName = const_cast<char *>(params.pkgName.c_str());
         info.dataType = static_cast<TransDataType>(params.dataType);
         return ::Socket(info);
@@ -293,8 +294,7 @@ public:
         return ::SendBytes(socket, data, len);
     }
 
-    int32_t SendStream(int32_t socket, const uint8_t *payload, size_t len,
-        const std::string &ext) override
+    int32_t SendStream(int32_t socket, const uint8_t *payload, size_t len, const std::string &ext) override
     {
         StreamData data{};
         data.buf = const_cast<char *>(reinterpret_cast<const char *>(payload));
@@ -322,14 +322,11 @@ TransportEvent MakeSimpleEvent(TransportEventType type, int32_t errorCode)
 }
 } // namespace
 
-SoftbusTransport::SoftbusTransport(TransportEventCallback callback,
-    std::shared_ptr<ITransportSocket> socket,
-    NetworkIdProvider netIdProvider,
-    const ControlRetryPolicy &retryPolicy)
+SoftbusTransport::SoftbusTransport(TransportEventCallback callback, std::shared_ptr<ITransportSocket> socket,
+    NetworkIdProvider netIdProvider, const ControlRetryPolicy &retryPolicy)
     : callback_(std::move(callback)),
       socket_(socket == nullptr ? std::make_shared<DsoftbusSocket>() : std::move(socket)),
-      netIdProvider_(std::move(netIdProvider)),
-      retryPolicy_(retryPolicy)
+      netIdProvider_(std::move(netIdProvider)), retryPolicy_(retryPolicy)
 {
     reassertThread_ = std::thread(&SoftbusTransport::ReassertLoop, this);
 }
@@ -386,8 +383,8 @@ bool SoftbusTransport::IsExpectedNetid(const std::string &netid, const std::stri
     return expectedNetId.empty() || (!netid.empty() && netid == expectedNetId);
 }
 
-int32_t SoftbusTransport::CreateControlListenSocket(const std::string &controlName,
-    const std::string &netid, uint32_t attempt)
+int32_t SoftbusTransport::CreateControlListenSocket(
+    const std::string &controlName, const std::string &netid, uint32_t attempt)
 {
     SocketParams params;
     params.name = controlName;
@@ -396,8 +393,8 @@ int32_t SoftbusTransport::CreateControlListenSocket(const std::string &controlNa
     const int32_t socket = socket_->Create(params);
     if (socket < 0) {
         (void)std::fprintf(stderr,
-            "[SoftbusTransport] control listen attempt=%u sessionName=%s netid=%s ret=%d create failed\n",
-            attempt, controlName.c_str(), netid.c_str(), TRANSPORT_ERR_CHANNEL);
+            "[SoftbusTransport] control listen attempt=%u sessionName=%s netidLen=%zu ret=%d create failed\n", attempt,
+            controlName.c_str(), netid.size(), TRANSPORT_ERR_CHANNEL);
         return TRANSPORT_ERR_CHANNEL;
     }
     return socket;
@@ -423,9 +420,9 @@ int32_t SoftbusTransport::OpenControlAttempt(uint32_t attempt)
     const std::string netid = ResolveNetworkId();
     if (!IsExpectedNetid(netid, expectedNetId)) {
         (void)std::fprintf(stderr,
-            "[SoftbusTransport] control listen attempt=%u sessionName=%s netid=%s "
-            "expectedNetid=%s ret=%d ERROR netid mismatch, refuse listen\n",
-            attempt, controlName.c_str(), netid.c_str(), expectedNetId.c_str(), TRANSPORT_ERR_PARAM);
+            "[SoftbusTransport] control listen attempt=%u sessionName=%s netidLen=%zu "
+            "expectedNetidLen=%zu ret=%d ERROR netid mismatch, refuse listen\n",
+            attempt, controlName.c_str(), netid.size(), expectedNetId.size(), TRANSPORT_ERR_PARAM);
         ClearOpeningControl();
         return TRANSPORT_ERR_PARAM;
     }
@@ -446,14 +443,14 @@ int32_t SoftbusTransport::OpenControlAttempt(uint32_t attempt)
     }
     if (ret != 0) {
         (void)std::fprintf(stderr,
-            "[SoftbusTransport] control listen attempt=%u sessionName=%s netid=%s ret=%d failed\n",
-            attempt, controlName.c_str(), netid.c_str(), ret);
+            "[SoftbusTransport] control listen attempt=%u sessionName=%s netidLen=%zu ret=%d failed\n", attempt,
+            controlName.c_str(), netid.size(), ret);
         socket_->Shutdown(socket);
         return TRANSPORT_ERR_CHANNEL;
     }
     (void)std::fprintf(stderr,
-        "[SoftbusTransport] control listen attempt=%u sessionName=%s netid=%s ret=0 success, socket=%d\n",
-        attempt, controlName.c_str(), netid.c_str(), socket);
+        "[SoftbusTransport] control listen attempt=%u sessionName=%s netidLen=%zu ret=0 success, socket=%d\n", attempt,
+        controlName.c_str(), netid.size(), socket);
     return TRANSPORT_OK;
 }
 
@@ -490,16 +487,14 @@ int32_t SoftbusTransport::CreateReassertSocket(const std::string &controlName)
     params.dataType = TRANSPORT_DATA_TYPE_BYTES;
     const int32_t socket = socket_->Create(params);
     if (socket < 0) {
-        (void)std::fprintf(stderr,
-            "[SoftbusTransport] control reassert create failed sessionName=%s ret=%d\n",
+        (void)std::fprintf(stderr, "[SoftbusTransport] control reassert create failed sessionName=%s ret=%d\n",
             controlName.c_str(), TRANSPORT_ERR_CHANNEL);
         return TRANSPORT_ERR_CHANNEL;
     }
     return socket;
 }
 
-void SoftbusTransport::AdoptReassertedSocket(int32_t oldSocket, int32_t socket, bool &shutdownNew,
-    int32_t &shutdownOld)
+void SoftbusTransport::AdoptReassertedSocket(int32_t oldSocket, int32_t socket, bool &shutdownNew, int32_t &shutdownOld)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     openingControl_ = false;
@@ -547,8 +542,7 @@ int32_t SoftbusTransport::ReassertControlServer()
         const SocketCallbacks callbacks = MakeControlCallbacks();
         const int32_t ret = socket_->Listen(socket, callbacks);
         if (ret != 0) {
-            (void)std::fprintf(stderr,
-                "[SoftbusTransport] control reassert listen failed sessionName=%s ret=%d\n",
+            (void)std::fprintf(stderr, "[SoftbusTransport] control reassert listen failed sessionName=%s ret=%d\n",
                 controlName.c_str(), ret);
             socket_->Shutdown(socket);
             ClearOpeningControl();
@@ -566,8 +560,8 @@ int32_t SoftbusTransport::ReassertControlServer()
         socket_->Shutdown(shutdownOld);
     }
     (void)std::fprintf(stderr,
-        "[SoftbusTransport] control reassert sessionName=%s socket=%d reused=%d peerArrived=%d\n",
-        controlName.c_str(), socket, liveFdReused ? 1 : 0, shutdownNew ? 1 : 0);
+        "[SoftbusTransport] control reassert sessionName=%s socket=%d reused=%d peerArrived=%d\n", controlName.c_str(),
+        socket, liveFdReused ? 1 : 0, shutdownNew ? 1 : 0);
     return TRANSPORT_OK;
 }
 
@@ -587,8 +581,9 @@ void SoftbusTransport::ReassertLoop()
     while (keepRunning) {
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            reassertCond_.wait_for(lock, std::chrono::milliseconds(retryPolicy_.reassertIntervalMs),
-                [this]() { return reassertStop_; });
+            reassertCond_.wait_for(lock, std::chrono::milliseconds(retryPolicy_.reassertIntervalMs), [this]() {
+                return reassertStop_;
+            });
             if (reassertStop_) {
                 keepRunning = false;
                 continue;
@@ -629,7 +624,9 @@ bool SoftbusTransport::RunOneRetryCycle()
     int32_t delayMs = 1000;
     {
         std::unique_lock<std::mutex> lock(mutex_);
-        retryCond_.wait(lock, [this]() { return retryStop_ || retryPending_; });
+        retryCond_.wait(lock, [this]() {
+            return retryStop_ || retryPending_;
+        });
         if (retryStop_) {
             return false;
         }
@@ -639,21 +636,21 @@ bool SoftbusTransport::RunOneRetryCycle()
         maxAttempts = retryPolicy_.maxAttempts;
         if (retryAttempt_ >= maxAttempts) {
             retryPending_ = false;
-            (void)std::fprintf(stderr,
-                "[SoftbusTransport] control reopen gave up after %u attempts\n", maxAttempts);
+            (void)std::fprintf(stderr, "[SoftbusTransport] control reopen gave up after %u attempts\n", maxAttempts);
             return true;
         }
         if (!retryPolicy_.backoffMs.empty()) {
-            const size_t index = (retryAttempt_ < retryPolicy_.backoffMs.size()) ?
-                retryAttempt_ : (retryPolicy_.backoffMs.size() - 1U);
+            const size_t index =
+                (retryAttempt_ < retryPolicy_.backoffMs.size()) ? retryAttempt_ : (retryPolicy_.backoffMs.size() - 1U);
             delayMs = retryPolicy_.backoffMs[index];
         }
         attempt = retryAttempt_ + 2U;
     }
     {
         std::unique_lock<std::mutex> lock(mutex_);
-        if (retryCond_.wait_for(lock, std::chrono::milliseconds(delayMs),
-            [this]() { return retryStop_; })) {
+        if (retryCond_.wait_for(lock, std::chrono::milliseconds(delayMs), [this]() {
+                return retryStop_;
+            })) {
             return false;
         }
     }
@@ -672,8 +669,7 @@ void SoftbusTransport::HandleRetryResult(int32_t ret)
         retryPending_ = false;
         retryAttempt_ = 0U;
         if (ret == TRANSPORT_ERR_PARAM) {
-            (void)std::fprintf(stderr,
-                "[SoftbusTransport] control reopen stopped: netid mismatch is not retryable\n");
+            (void)std::fprintf(stderr, "[SoftbusTransport] control reopen stopped: netid mismatch is not retryable\n");
         }
         return;
     }
@@ -682,8 +678,8 @@ void SoftbusTransport::HandleRetryResult(int32_t ret)
         return;
     }
     retryPending_ = false;
-    (void)std::fprintf(stderr,
-        "[SoftbusTransport] control reopen gave up after %u attempts\n", retryPolicy_.maxAttempts);
+    (void)std::fprintf(
+        stderr, "[SoftbusTransport] control reopen gave up after %u attempts\n", retryPolicy_.maxAttempts);
     retryAttempt_ = 0U;
 }
 
@@ -700,8 +696,8 @@ void SoftbusTransport::StopControlRetry()
     }
 }
 
-int32_t SoftbusTransport::CreateDataSocket(const std::string &dataName,
-    const std::string &dataPeerName, const std::string &peerDevId)
+int32_t SoftbusTransport::CreateDataSocket(
+    const std::string &dataName, const std::string &dataPeerName, const std::string &peerDevId)
 {
     SocketParams params;
     params.name = dataName;
@@ -774,8 +770,7 @@ int32_t SoftbusTransport::OpenData(const std::string &peerDevId)
     return TRANSPORT_OK;
 }
 
-int32_t SoftbusTransport::SendBytes(uint32_t type, const std::string &content,
-    const std::string &dstDevId)
+int32_t SoftbusTransport::SendBytes(uint32_t type, const std::string &content, const std::string &dstDevId)
 {
     std::string encoded;
     const int32_t encodeRet = WireEncoder().EncodeControl(type, content, dstDevId, encoded);
@@ -803,8 +798,8 @@ int32_t SoftbusTransport::SendBytes(uint32_t type, const std::string &content,
     return TRANSPORT_OK;
 }
 
-int32_t SoftbusTransport::SendFrame(const uint8_t *payload, size_t len, const std::string &ext,
-    int64_t ptsUs, uint32_t seq)
+int32_t SoftbusTransport::SendFrame(
+    const uint8_t *payload, size_t len, const std::string &ext, int64_t ptsUs, uint32_t seq)
 {
     if (payload == nullptr || len == 0U || ext.empty() || ptsUs <= 0) {
         return TRANSPORT_ERR_PARAM;
@@ -886,7 +881,9 @@ int32_t SoftbusTransport::Close()
     // lock here: in-flight callbacks acquire mutex_ and g_callbackMutex.
     {
         std::unique_lock<std::mutex> lock(inflight_->mutex);
-        inflight_->cond.wait(lock, [this] { return inflight_->count == 0; });
+        inflight_->cond.wait(lock, [this] {
+            return inflight_->count == 0;
+        });
     }
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -910,12 +907,18 @@ void SoftbusTransport::HandleControlBind(int32_t socket, const std::string &peer
     TransportEvent event;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (closing_ || socket <= 0 || peer.empty() || controlSocket_ < 0) { return; }
+        if (closing_ || socket <= 0 || peer.empty() || controlSocket_ < 0) {
+            return;
+        }
         if (acceptedControlSocket_ >= 0) {
             // A second connection must never replace the current session owner.
-            if (acceptedControlSocket_ != socket || controlPeerDevId_ != peer) { return; }
+            if (acceptedControlSocket_ != socket || controlPeerDevId_ != peer) {
+                return;
+            }
         } else {
-            if (nextControlSessionId_ == UINT64_MAX) { return; }
+            if (nextControlSessionId_ == UINT64_MAX) {
+                return;
+            }
             acceptedControlSocket_ = socket;
             controlPeerDevId_ = peer;
             controlSessionId_ = ++nextControlSessionId_;
@@ -923,15 +926,16 @@ void SoftbusTransport::HandleControlBind(int32_t socket, const std::string &peer
         }
         event.sessionId = controlSessionId_;
     }
-    event.type = EV_CTRL_OPENED; event.dstDevId = peer; event.content = "{\"result\":0}";
+    event.type = EV_CTRL_OPENED;
+    event.dstDevId = peer;
+    event.content = "{\"result\":0}";
     Emit(event);
 }
 
 void SoftbusTransport::EmitPeerResolvedCtrlOpened(const std::string &peer, int32_t socket)
 {
-    (void)std::fprintf(stderr,
-        "[SoftbusTransport] peer resolved on control bytes, socket=%d peerNetidLen=%zu\n",
-        socket, peer.size());
+    (void)std::fprintf(
+        stderr, "[SoftbusTransport] peer resolved on control bytes, socket=%d peerNetidLen=%zu\n", socket, peer.size());
     TransportEvent ctrlEvent;
     ctrlEvent.type = EV_CTRL_OPENED;
     ctrlEvent.dstDevId = peer;
@@ -959,18 +963,25 @@ void SoftbusTransport::HandleControlBytes(int32_t socket, const uint8_t *data, s
         std::lock_guard<std::mutex> lock(mutex_);
         needsBind = acceptedControlSocket_ < 0;
     }
-    if (needsBind) { HandleControlBind(socket, ResolveSessionPeer(socket)); }
+    if (needsBind) {
+        HandleControlBind(socket, ResolveSessionPeer(socket));
+    }
     TransportEvent event;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (closing_ || acceptedControlSocket_ != socket || controlPeerDevId_.empty() ||
-            controlSessionId_ == 0) { return; }
-        event.sessionId = controlSessionId_; event.dstDevId = controlPeerDevId_;
+        if (closing_ || acceptedControlSocket_ != socket || controlPeerDevId_.empty() || controlSessionId_ == 0) {
+            return;
+        }
+        event.sessionId = controlSessionId_;
+        event.dstDevId = controlPeerDevId_;
     }
     ControlMessage message;
-    if (!ParseControlMessage(data, len, message) || !MapControlToEvent(message.type, event)) { return; }
+    if (!ParseControlMessage(data, len, message) || !MapControlToEvent(message.type, event)) {
+        return;
+    }
     // Never fall back to message.dstDevId as the source's identity.
-    event.msgType = message.type; event.content = std::move(message.content);
+    event.msgType = message.type;
+    event.content = std::move(message.content);
     Emit(event);
 }
 
@@ -981,16 +992,34 @@ void SoftbusTransport::HandleShutdown(int32_t socket, int32_t reason)
     bool reopen = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        event.sessionId = controlSessionId_; event.dstDevId = controlPeerDevId_;
+        event.sessionId = controlSessionId_;
+        event.dstDevId = controlPeerDevId_;
         if (socket == controlSocket_ || socket == acceptedControlSocket_) {
-            if (controlSocket_ >= 0) { ClearAcceptedControlSession(controlSocket_); }
-            if (socket == controlSocket_) { controlSocket_ = -1; reopen = !closing_; }
-            acceptedControlSocket_ = -1; controlSessionId_ = 0; controlPeerDevId_.clear(); matched = true;
-        } else if (socket == dataSocket_) { dataSocket_ = -1; matched = true; }
+            if (controlSocket_ >= 0) {
+                ClearAcceptedControlSession(controlSocket_);
+            }
+            if (socket == controlSocket_) {
+                controlSocket_ = -1;
+                reopen = !closing_;
+            }
+            acceptedControlSocket_ = -1;
+            controlSessionId_ = 0;
+            controlPeerDevId_.clear();
+            matched = true;
+        } else if (socket == dataSocket_) {
+            dataSocket_ = -1;
+            matched = true;
+        }
     }
-    if (!matched || reason == TRANSPORT_SHUTDOWN_REASON_LOCAL) { return; }
-    event.type = EV_PEER_CLOSED; event.errorCode = reason; Emit(event);
-    if (reopen) { RequestControlReopen(); }
+    if (!matched || reason == TRANSPORT_SHUTDOWN_REASON_LOCAL) {
+        return;
+    }
+    event.type = EV_PEER_CLOSED;
+    event.errorCode = reason;
+    Emit(event);
+    if (reopen) {
+        RequestControlReopen();
+    }
 }
 
 void SoftbusTransport::HandleError(int32_t socket, int32_t errorCode)
@@ -1002,7 +1031,9 @@ void SoftbusTransport::HandleError(int32_t socket, int32_t errorCode)
         std::lock_guard<std::mutex> lock(mutex_);
         current = socket == controlSocket_ || socket == acceptedControlSocket_ || socket == dataSocket_;
     }
-    if (!current) { return; }
+    if (!current) {
+        return;
+    }
     socket_->Shutdown(socket);
     HandleShutdown(socket, errorCode == TRANSPORT_SHUTDOWN_REASON_LOCAL ? -1 : errorCode);
 }
@@ -1018,7 +1049,8 @@ void SoftbusTransport::Emit(const TransportEvent &event)
         TransportEvent tagged = event;
         if (tagged.sessionId == 0) {
             std::lock_guard<std::mutex> lock(mutex_);
-            tagged.sessionId = controlSessionId_; tagged.dstDevId = controlPeerDevId_;
+            tagged.sessionId = controlSessionId_;
+            tagged.dstDevId = controlPeerDevId_;
         }
         callback(tagged);
     }
