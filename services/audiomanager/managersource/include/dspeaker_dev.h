@@ -123,6 +123,7 @@ private:
     int64_t readTvSec_ = 0;
     int64_t readTvNSec_ = 0;
     std::thread enqueueDataThread_;
+    std::mutex readAshmemMutex_;
     int64_t lastwriteStartTime_ = 0;
     int32_t dhId_ = -1;
     FILE *dumpFileCommn_ = nullptr;

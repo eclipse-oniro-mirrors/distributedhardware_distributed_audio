@@ -438,6 +438,7 @@ int32_t DSpeakerDev::RefreshAshmemInfo(const int32_t streamId,
 int32_t DSpeakerDev::MmapStart()
 {
     CHECK_NULL_RETURN(ashmem_, ERR_DH_AUDIO_NULLPTR);
+    std::lock_guard<std::mutex> lock(readAshmemMutex_);
     isEnqueueRunning_.store(false);
     if (enqueueDataThread_.joinable()) {
         enqueueDataThread_.join();
@@ -490,6 +491,7 @@ void DSpeakerDev::EnqueueThread()
 
 int32_t DSpeakerDev::MmapStop()
 {
+    std::lock_guard<std::mutex> lock(readAshmemMutex_);
     isEnqueueRunning_.store(false);
     if (enqueueDataThread_.joinable()) {
         enqueueDataThread_.join();
