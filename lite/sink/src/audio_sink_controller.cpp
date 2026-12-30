@@ -207,23 +207,23 @@ void AudioSinkController::OnTransportEvent(const TransportEvent &event)
 {
     Event kind = Event::NONE;
     switch (event.type) {
-    case EV_OPEN_MIC:
-        kind = Event::OPEN;
-        break;
-    case EV_CLOSE_MIC:
-        kind = Event::CLOSE;
-        break;
-    case EV_PEER_CLOSED:
-        kind = Event::PEER_CLOSED;
-        break;
-    case EV_ERROR:
-        kind = Event::TRANSPORT_ERROR;
-        break;
-    case EV_CTRL_OPENED:
-        kind = Event::CTRL_OPENED;
-        break;
-    default:
-        return;
+        case EV_OPEN_MIC:
+            kind = Event::OPEN;
+            break;
+        case EV_CLOSE_MIC:
+            kind = Event::CLOSE;
+            break;
+        case EV_PEER_CLOSED:
+            kind = Event::PEER_CLOSED;
+            break;
+        case EV_ERROR:
+            kind = Event::TRANSPORT_ERROR;
+            break;
+        case EV_CTRL_OPENED:
+            kind = Event::CTRL_OPENED;
+            break;
+        default:
+            return;
     }
     PostTransportEvent(kind, event);
 }
@@ -441,29 +441,29 @@ void AudioSinkController::WorkerLoop()
             }
         }
         switch (event.kind) {
-        case Event::OPEN:
-            HandleOpenEvent(event);
-            break;
-        case Event::CLOSE:
-            HandleCloseEvent(event);
-            break;
-        case Event::CAPTURE_ERROR:
-            HandleErrorEvent(event, DAUDIO_ERR_TIMEOUT, true);
-            break;
-        case Event::SEND_FAILURE:
-            HandleErrorEvent(event, DAUDIO_ERR_CHANNEL, true);
-            break;
-        case Event::PEER_CLOSED:
-            HandleErrorEvent(event, DAUDIO_ERR_CHANNEL, false);
-            break;
-        case Event::TRANSPORT_ERROR:
-            HandleErrorEvent(event, DAUDIO_ERR_CHANNEL, true);
-            break;
-        case Event::CTRL_OPENED:
-            HandleCtrlOpenedEvent(event);
-            break;
-        default:
-            break;
+            case Event::OPEN:
+                HandleOpenEvent(event);
+                break;
+            case Event::CLOSE:
+                HandleCloseEvent(event);
+                break;
+            case Event::CAPTURE_ERROR:
+                HandleErrorEvent(event, DAUDIO_ERR_TIMEOUT, true);
+                break;
+            case Event::SEND_FAILURE:
+                HandleErrorEvent(event, DAUDIO_ERR_CHANNEL, true);
+                break;
+            case Event::PEER_CLOSED:
+                HandleErrorEvent(event, DAUDIO_ERR_CHANNEL, false);
+                break;
+            case Event::TRANSPORT_ERROR:
+                HandleErrorEvent(event, DAUDIO_ERR_CHANNEL, true);
+                break;
+            case Event::CTRL_OPENED:
+                HandleCtrlOpenedEvent(event);
+                break;
+            default:
+                break;
         }
     }
 }

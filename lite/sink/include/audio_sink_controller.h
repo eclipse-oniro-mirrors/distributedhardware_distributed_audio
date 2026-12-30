@@ -91,7 +91,6 @@ class AudioSinkController final {
     size_t QueueSize() const;
 
   private:
-    friend class AudioSinkSecurityTest;
     enum class Event : int32_t {
         NONE = 0,
         OPEN = 1,

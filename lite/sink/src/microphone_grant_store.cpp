@@ -277,7 +277,8 @@ bool MicrophoneGrantStore::Consume(const std::string &id) const
         return false;
     }
     std::istringstream input(std::string(data, static_cast<size_t>(count)));
-    uint32_t version = 0, uses = 0;
+    uint32_t version = 0;
+    uint32_t uses = 0;
     uint64_t expires = 0;
     std::string extra;
     if (!(input >> version >> expires >> uses) || (input >> extra) || version != TEMPORARY_VERSION || uses < 1 ||

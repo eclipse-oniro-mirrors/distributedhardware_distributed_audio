@@ -61,7 +61,8 @@ int main(int argc, char **argv)
     } else if (argc == DEVICE_COMMAND_ARGUMENTS && std::strcmp(argv[COMMAND_INDEX], "revoke") == 0) {
         ok = store.Revoke(argv[DEVICE_INDEX]);
     } else if (argc == TEMPORARY_COMMAND_ARGUMENTS && std::strcmp(argv[COMMAND_INDEX], "grant") == 0) {
-        uint32_t seconds = 0, uses = 0;
+        uint32_t seconds = 0;
+        uint32_t uses = 0;
         if (Number(argv[SECONDS_INDEX], MAX_SECONDS, seconds) && Number(argv[USES_INDEX], MAX_USES, uses)) {
             ok = store.Grant(argv[DEVICE_INDEX], seconds, uses);
         }
